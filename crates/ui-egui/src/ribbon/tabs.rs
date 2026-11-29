@@ -1,6 +1,6 @@
 use super::{Stroke, Tokens, Ui, WordApp, json, semibold};
 
-pub const TABS: [&str; 13] = deskwerk_docs_engine::ribbon::TABS;
+pub const TABS: [&str; 12] = deskwerk_docs_engine::ribbon::TABS;
 
 /// True when the caret/selection touches a picture (#147).
 pub fn has_picture_selected(s: &deskwerk_docs_engine::Session) -> bool {
