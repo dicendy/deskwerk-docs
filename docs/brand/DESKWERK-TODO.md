@@ -74,7 +74,25 @@ every .docx looks, whichever app opens it.
   (`crates/ui-egui/src/lib.rs`): id `deskwerk-docs`, repo `dicendy/deskwerk-docs`, so it only
   asks `https://api.github.com/repos/dicendy/deskwerk-docs/releases`. The AppImage update
   information points at the same releases.
-- craft-update (storytold/craft-libs) still assumes upstream's conventions when it looks for an
-  installed copy to replace: upstream's MSI publisher and the `ai.storyteller.<id>` macOS
-  bundle id. So in-place install from the update prompt may not find Deskwerk installs and fall
-  back to a download. Fixing it needs a craft-update change (or disabling the menu item).
+- craft-update is vendored in `crates/update` (from storytold/craft-libs at `c5a1cbfb`, MIT OR
+  Apache-2.0; licence files and NOTICE in that folder) because it had no settings for the
+  installer identity. `UPDATE_APP` now gives it ours, the same strings the packages write: MSI
+  publisher `Deskwerk`, folder `Deskwerk\Docs`, registry `Software\DeskwerkDocs` (`InstallDir`),
+  bundle id `eu.deskwerk.Docs` (macOS, Flatpak, Linux desktop entry) and plist key
+  `DeskwerkDocsVersion`. A test in `crates/ui-egui/src/lib.rs` reads them back from `packaging/`.
+- In-place install needs signed releases: on Windows the updater refuses to run an installer that
+  has no Authenticode signature, and on macOS one without our Developer ID team. Until the
+  signing secrets above are set (and `apple_team` in `UPDATE_APP` carries `APPLE_TEAM_ID`), the
+  prompt offers Download and says why; the note is English only. Linux AppImage, .deb/.rpm and
+  Flatpak installs are matched by our ids.
+- Moving an upstream-style per-user MSI copy to a per-machine one (`msi_migrate`) still uses
+  craft-update's defaults; a per-user Deskwerk Docs copy stays per-user.
+- The vendored crate's tests, fixtures and its built-in list of suite apps keep upstream's names
+  (third-party code, kept close to the source so changes can be compared).
+
+## Removed features
+
+- The Zotero integration is gone (the `zotero` crate, the hidden Zotero tab, the `ui.zotero.*`
+  commands and alert, the CLI `zotero` subcommand, `docs/zotero.md`). Zotero and Mendeley citation
+  fields (`ADDIN ZOTERO_*`) and `ZOTERO_PREF` document properties still open and save unchanged;
+  bibliography, citations and Manage Sources are not affected.
