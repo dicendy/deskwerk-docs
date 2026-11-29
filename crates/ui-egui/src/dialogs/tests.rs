@@ -2034,7 +2034,7 @@ fn a_modal_dialog_closes_the_context_menu() {
     assert!(!h.state().canvas.context_menu_open, "the dialog closed it");
 }
 
-/// #3859: while a modal dialog is open, the page asking for the keyboard (Zotero, the control
+/// #3859: while a modal dialog is open, the page asking for the keyboard (the control
 /// channel) doesn't take it from the dialog's field; it takes it once the dialog closes.
 #[test]
 fn the_page_waits_for_the_keyboard_until_a_modal_dialog_closes() {

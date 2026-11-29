@@ -36,7 +36,7 @@ wording choice, and reviewed the running app.
   where the group gives the context: the button `Framhäv\nfält`, the command `Framhäv kopplingsfält`.
 - Decimal comma in fixed labels (`Radavstånd 1,5`, `8,5" × 11"`), Swedish quotation marks (”…”),
   and a spaced en dash where English has an em dash (`Redigering – redigera dokumentet direkt`).
-- Names stay as they are: Deskwerk Docs, Zotero, SmartArt, WordArt, the Craft theme, paper sizes
+- Names stay as they are: Deskwerk Docs, SmartArt, WordArt, the Craft theme, paper sizes
   (Letter, Legal …) and citation styles (APA, MLA …). Loanwords Swedish speakers use stay too:
   `community`, `commit`.
 

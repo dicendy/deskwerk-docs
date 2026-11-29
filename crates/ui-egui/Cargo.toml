@@ -23,7 +23,6 @@ deskwerk-docs-fonts = { workspace = true }
 deskwerk-docs-layout = { workspace = true }
 deskwerk-docs-render = { workspace = true }
 deskwerk-docs-engine = { workspace = true }
-deskwerk-docs-zotero = { workspace = true }
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 egui_extras = { workspace = true }
 serde = { workspace = true }

@@ -103,7 +103,7 @@ so a running app (`deskwerk-docs --control`) is not confined.
 
 What the roots do not cover: commands that take no path (`text.insert`, `execute` of anything that
 works on the open document) can still read and change that document, and `get_text` and
-`inspect_document` return it. The Zotero commands talk to a local Zotero over a socket, not to files.
+`inspect_document` return it.
 Anything that reads or writes a path goes through one place in the engine (`io::open_path_with`,
 `io::save_path_with`, `io::read_file`, `io::write_file`); a test keeps command modules from
 touching the file system on their own.

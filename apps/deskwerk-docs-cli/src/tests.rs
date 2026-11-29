@@ -6,15 +6,6 @@ fn args(values: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn peer_text_stays_on_one_visible_line() {
-    let alert = "Done.\nwrote /etc/passwd\r\u{1b}[2J\u{9b}31m\u{202e}txt.exe\\n\tok é";
-    let shown = escape_peer(alert);
-    assert_eq!(shown, "Done.\\nwrote /etc/passwd\\r\\u{1b}[2J\\u{9b}31m\\u{202e}txt.exe\\\\n\\tok é");
-    assert!(!shown.chars().any(|c| c.is_control()));
-    assert_eq!(escape_peer("Citation (Doe, 2020) — “ok”"), "Citation (Doe, 2020) — “ok”");
-}
-
-#[test]
 fn validators_accept_only_the_documented_options() {
     assert!(validate_options("info", &args(&["file.docx"]), PASSWORD_OPTIONS).is_ok());
     assert!(validate_options("render", &args(&["in.docx", "out.png", "--page", "2", "--scale", "1.5"]), RENDER_OPTIONS).is_ok());
@@ -23,14 +14,6 @@ fn validators_accept_only_the_documented_options() {
     assert!(validate_options("parity", &args(&["--markdown"]), PARITY_OPTIONS).is_ok());
     assert!(validate_options("mcp", &args(&["--connect", "127.0.0.1:9000"]), MCP_OPTIONS).is_ok());
     assert!(validate_options("render", &args(&["in.docx", "out.png", "--page"]), RENDER_OPTIONS).is_ok());
-    assert!(
-        validate_options(
-            "zotero",
-            &args(&["refresh", "in.docx", "--cmd", "caret.docEnd", "--save", "out.docx", "--trace", "--port", "23119"]),
-            ZOTERO_OPTIONS
-        )
-        .is_ok()
-    );
 }
 
 #[test]
@@ -72,7 +55,6 @@ fn a_missing_password_file_is_named_without_the_password() {
 fn unknown_options_are_rejected_before_file_access() {
     assert_eq!(run(&args(&["info", "missing.docx", "--passwrod", "x"])), Err("info: unknown option --passwrod".into()));
     assert_eq!(run(&args(&["render", "missing.docx", "out.png", "--sclae", "2"])), Err("render: unknown option --sclae".into()));
-    assert_eq!(run(&args(&["zotero", "refresh", "missing.docx", "--prot", "1"])), Err("zotero: unknown option --prot".into()));
 }
 
 #[test]
@@ -211,12 +193,10 @@ fn only_the_opened_file_may_be_other_than_unicode() {
     use std::os::unix::ffi::OsStringExt;
     let latin1 = || OsString::from_vec(b"caf\xe9.docx".to_vec());
     let ok = |raw: Vec<OsString>| text_args(&raw).unwrap().1;
-    assert_eq!(ok(vec!["zotero".into(), "refresh".into(), latin1()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["render".into(), latin1(), "out.png".into(), "--page".into(), "2".into()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["render".into(), "--page".into(), "2".into(), latin1(), "out.png".into()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["convert".into(), "--format".into(), "flatopc".into(), latin1(), "out.xml".into()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["info".into(), "--password".into(), "secret".into(), latin1()]), Some(PathBuf::from(latin1())));
-    assert_eq!(ok(vec!["zotero".into(), "--port".into(), "23119".into(), "refresh".into(), latin1()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["run".into(), "--print".into(), "--file".into(), latin1()]), Some(PathBuf::from(latin1())));
     assert_eq!(ok(vec!["info".into(), "in.docx".into()]), None);
     // Every command that opens a file reaches the open with it (no such file here), so
@@ -232,7 +212,6 @@ fn only_the_opened_file_may_be_other_than_unicode() {
         assert!(e.contains("No such file"), "{raw:?}: {e}");
     }
     for (raw, n) in [
-        (vec!["zotero".into(), latin1(), "in.docx".into()], 2),
         (vec!["render".into(), "in.docx".into(), latin1()], 3),
         (vec!["render".into(), "--page".into(), latin1(), "in.docx".into(), "out.png".into()], 3),
         (vec!["run".into(), "--save".into(), latin1()], 3),

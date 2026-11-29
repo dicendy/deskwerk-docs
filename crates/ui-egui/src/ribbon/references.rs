@@ -172,20 +172,3 @@ pub(super) fn references(app: &mut WordApp, ui: &mut Ui) {
         });
     });
 }
-
-/// Zotero (`docs/zotero.md`): the Zotero desktop app does the work in its own window.
-pub(super) fn zotero(app: &mut WordApp, ui: &mut Ui) {
-    group(ui, "Citations", None, app, |ui, app| {
-        big(ui, app, "citation", "Add/Edit\nCitation", "ui.zotero.addEditCitation", json!({}), false);
-        big(ui, app, "addNote", "Add\nNote", "ui.zotero.addNote", json!({}), false);
-        big(ui, app, "pastCitation", "Move Past\nCitation", "caret.pastCitation", json!({}), false);
-    });
-    group(ui, "Bibliography", None, app, |ui, app| {
-        big(ui, app, "bibliography", "Add/Edit\nBibliography", "ui.zotero.addEditBibliography", json!({}), false);
-    });
-    group(ui, "Document", None, app, |ui, app| {
-        big(ui, app, "update", "Refresh", "ui.zotero.refresh", json!({}), false);
-        big(ui, app, "docPrefs", "Document\nPreferences", "ui.zotero.setDocPrefs", json!({}), false);
-        big(ui, app, "unlinkCitations", "Unlink\nCitations", "ui.zotero.removeCodes", json!({}), false);
-    });
-}

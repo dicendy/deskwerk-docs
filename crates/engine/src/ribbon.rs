@@ -15,11 +15,7 @@ use crate::Registry;
 
 /// The ribbon's tabs in their default order. `File` opens Backstage: it is always first and
 /// isn't part of the customizable list.
-pub const TABS: [&str; 13] =
-    ["File", "Home", "Insert", "Draw", "Design", "Layout", "References", "Mailings", "Review", "View", "Developer", "Zotero", "Help"];
-/// Built-in tabs a default ribbon doesn't show: Zotero (a citation manager few offices run).
-/// Customize Ribbon (File › Options) turns them on; the commands stay available either way.
-pub const HIDDEN_BY_DEFAULT: [&str; 1] = ["Zotero"];
+pub const TABS: [&str; 12] = ["File", "Home", "Insert", "Draw", "Design", "Layout", "References", "Mailings", "Review", "View", "Developer", "Help"];
 /// Tabs that come up with the selection; custom tabs can't take their names.
 pub const CONTEXTUAL_TABS: [&str; 7] =
     ["Table Design", "Table Layout", "Picture Format", "Shape Format", "Equation", "Chart Design", "SmartArt Design"];
@@ -91,7 +87,7 @@ fn reserved(name: &str) -> bool {
 
 /// A built-in tab as the default ribbon has it.
 fn default_entry(name: &str) -> TabEntry {
-    TabEntry { name: name.to_string(), custom: false, hidden: HIDDEN_BY_DEFAULT.contains(&name), groups: Vec::new() }
+    TabEntry { name: name.to_string(), custom: false, hidden: false, groups: Vec::new() }
 }
 
 fn default_tabs() -> Vec<TabEntry> {
@@ -476,23 +472,15 @@ mod tests {
         assert_eq!(s.ui_requests.last(), Some(&json!({"open": "customizeRibbon"})));
     }
 
-    /// Deskwerk: the Zotero tab is off by default, Customize Ribbon brings it back, and a saved
-    /// layout from before the tab existed gets it hidden.
+    /// A layout saved while the ribbon still had a Zotero tab (removed in Deskwerk) reads without
+    /// it, and a custom tab may now take the name.
     #[test]
-    fn zotero_tab_is_hidden_until_turned_on() {
-        let shown = |l: &RibbonLayout| l.tabs().iter().filter(|t| !t.hidden).map(|t| t.name.clone()).collect::<Vec<_>>();
-        let mut l = RibbonLayout::default();
-        assert!(!shown(&l).contains(&"Zotero".to_string()), "{:?}", shown(&l));
-        assert!(shown(&l).contains(&"Developer".to_string()) && shown(&l).contains(&"Help".to_string()));
-        assert!(l.tabs().iter().any(|t| t.name == "Zotero" && t.hidden), "still listed for Customize Ribbon");
-        l.set_hidden("Zotero", false).unwrap();
-        assert!(!l.ribbon_is_default());
-        let back: RibbonLayout = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
-        assert!(shown(&back).contains(&"Zotero".to_string()), "turned on stays on: {:?}", shown(&back));
-        l.set_hidden("Zotero", true).unwrap();
-        assert!(l.ribbon_is_default(), "hidden again is the default ribbon");
-        let old = RibbonLayout::from_value(&json!({"tabs": [{"name": "Home"}, {"name": "Mine", "custom": true}]}));
-        assert!(old.tabs().iter().any(|t| t.name == "Zotero" && t.hidden), "{:?}", old.tabs());
+    fn a_saved_zotero_tab_is_dropped() {
+        let old = RibbonLayout::from_value(&json!({"tabs": [{"name": "Home"}, {"name": "Zotero"}, {"name": "Mine", "custom": true}]}));
+        assert!(!old.tabs().iter().any(|t| t.name == "Zotero"), "{:?}", old.tabs());
+        assert_eq!(old.tabs().len(), TABS.len(), "the built-ins after File, plus Mine: {:?}", old.tabs());
+        let custom = RibbonLayout::from_value(&json!({"tabs": [{"name": "Zotero", "custom": true}]}));
+        assert!(custom.tabs().iter().any(|t| t.custom && t.name == "Zotero"), "{:?}", custom.tabs());
     }
 
     #[test]

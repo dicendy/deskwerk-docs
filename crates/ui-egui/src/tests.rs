@@ -765,10 +765,10 @@ fn start_screen_shows_file_home_and_esc_leaves_no_document() {
     }
     assert!(!chrome::qat_enabled(a, "file.save"));
     // Only the listed interface commands work: the ones that act on the document don't.
-    for id in ["ui.contextMenu", "ui.render", "ui.linkTextBox", "ui.zotero.refresh", "ui.unlistedCommand"] {
+    for id in ["ui.contextMenu", "ui.render", "ui.linkTextBox", "ui.unlistedCommand"] {
         assert!(!works_without_document(id), "{id} needs a document");
     }
-    let refused = a.run("ui.zotero.status", json!({})).unwrap_err();
+    let refused = a.run("ui.contextMenu", json!({})).unwrap_err();
     assert!(refused.contains("No document is open"), "refused before it runs: {refused}");
     assert!(works_without_document("font.add"), "a font file dropped on the empty window is added");
     // #4585: File › Options › Proofing › AutoCorrect Options edits a user setting, not the document.

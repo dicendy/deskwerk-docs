@@ -1353,7 +1353,6 @@ dependencies = [
  "deskwerk-docs-engine",
  "deskwerk-docs-mcp",
  "deskwerk-docs-render",
- "deskwerk-docs-zotero",
  "serde_json",
  "sys-locale",
 ]
@@ -1592,7 +1591,6 @@ dependencies = [
  "deskwerk-docs-layout",
  "deskwerk-docs-render",
  "deskwerk-docs-update",
- "deskwerk-docs-zotero",
  "egui",
  "egui_extras",
  "egui_kittest",
@@ -1651,20 +1649,6 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
-]
-
-[[package]]
-name = "deskwerk-docs-zotero"
-version = "0.15.9"
-dependencies = [
- "deskwerk-docs-doc",
- "deskwerk-docs-docx",
- "deskwerk-docs-engine",
- "deskwerk-docs-formats",
- "log",
- "proptest",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]

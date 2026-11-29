@@ -51,11 +51,6 @@ USAGE:
                                               export, merge output…) to DIR, links followed; a root left
                                               out grants none of its access. They apply to the headless
                                               server and are an error with --connect.
-  deskwerk-docs-cli zotero <command> <file> [--cmd 'id={json}' …] [--save OUT] [--trace] [--port P]
-                                              run a Zotero command on a document (Zotero must be
-                                              running): addEditCitation, addEditBibliography,
-                                              addNote, refresh, removeCodes, setDocPrefs
-                                              (--cmd runs first, e.g. --cmd caret.docEnd)
   deskwerk-docs-cli [<command>] -h | --help       this help
   deskwerk-docs-cli --version
 
@@ -71,7 +66,7 @@ same output on every machine.
 ";
 
 /// The subcommands, in `USAGE` order; `--help` or `-h` after any of them prints `USAGE` (#968).
-const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "render", "run", "commands", "parity", "mcp", "zotero"];
+const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "render", "run", "commands", "parity", "mcp"];
 
 fn wants_help(cmd: &str, rest: &[String]) -> bool {
     SUBCOMMANDS.contains(&cmd) && rest.iter().any(|a| a == "--help" || a == "-h")
@@ -100,7 +95,7 @@ fn open(path: &Path, password: Option<&str>) -> Result<Session, String> {
 
 /// The commands that open a file, and which positional argument it is, excluding option values.
 /// `run` opens the value of `--file`.
-const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("render", 0), ("zotero", 1)];
+const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("render", 0)];
 
 /// The arguments as text. Only the file the command opens may have a name that isn't valid Unicode,
 /// such as a Latin-1 one (#1440): it comes back as the path to open, and lossy among the arguments.
@@ -111,7 +106,6 @@ fn text_args<S: AsRef<OsStr>>(raw: &[S]) -> Result<(Vec<String>, Option<PathBuf>
     let specs = match cmd {
         "convert" => CONVERT_OPTIONS,
         "render" => RENDER_OPTIONS,
-        "zotero" => ZOTERO_OPTIONS,
         _ => PASSWORD_OPTIONS,
     };
     let file_at = match OPENS_FILE.iter().find(|(c, _)| *c == cmd) {
@@ -335,12 +329,6 @@ const RUN_OPTIONS: &[OptionSpec] = &[
 const COMMANDS_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--json", takes_value: false }];
 const PARITY_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--markdown", takes_value: false }];
 const MCP_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--connect", takes_value: true }, OptionSpec { name: "--author", takes_value: true }];
-const ZOTERO_OPTIONS: &[OptionSpec] = &[
-    OptionSpec { name: "--cmd", takes_value: true },
-    OptionSpec { name: "--save", takes_value: true },
-    OptionSpec { name: "--trace", takes_value: false },
-    OptionSpec { name: "--port", takes_value: true },
-];
 
 /// Why a CLI run stopped early.
 #[derive(Debug, PartialEq)]
@@ -674,80 +662,10 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
             // A client that closes our stdout has hung up: `serve` returns BrokenPipe and we end cleanly.
             Ok(server.serve(stdin.lock(), std::io::stdout())?)
         }
-        "zotero" => {
-            validate_options("zotero", &rest, ZOTERO_OPTIONS)?;
-            let paths = positionals(&rest, ZOTERO_OPTIONS);
-            let (Some(name), Some(file)) = (paths.first(), paths.get(1)) else {
-                return Err(missing_argument());
-            };
-            let command = deskwerk_docs_zotero::Command::from_name(name).ok_or_else(|| format!("unknown Zotero command `{name}`\n\n{USAGE}"))?;
-            let mut s = open(file, None)?;
-            for spec in rest.iter().zip(rest.iter().skip(1)).filter(|(a, _)| *a == "--cmd").map(|(_, v)| v) {
-                let (id, params) = match spec.split_once('=') {
-                    Some((id, p)) => (id.to_string(), serde_json::from_str::<Value>(p).map_err(|e| format!("{id}: bad JSON params: {e}"))?),
-                    None => (spec.clone(), json!({})),
-                };
-                s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-            }
-            let mut opts = deskwerk_docs_zotero::client::Options::default();
-            if let Some(p) = arg_value(&rest, "--port") {
-                opts.addr.set_port(p.parse().map_err(|_| format!("bad port `{p}`"))?);
-            }
-            let trace = rest.iter().any(|a| a == "--trace");
-            let mut bridge = deskwerk_docs_zotero::Bridge::new();
-            let mut host = deskwerk_docs_zotero::Headless::default();
-            let out = deskwerk_docs_zotero::client::run_command(&opts, command, &mut |call| {
-                let r = bridge.handle(&mut s, &mut host, call);
-                if trace {
-                    eprintln!("← {} {}", escape_peer(&call.method), escape_peer(&clip(&Value::Array(call.args.clone()).to_string())));
-                    eprintln!("→ {}", escape_peer(&clip(&String::from_utf8_lossy(&deskwerk_docs_zotero::wire::encode_reply(&r)))));
-                }
-                r
-            })
-            .map_err(|e| e.to_string())?;
-            for a in &host.alerts {
-                eprintln!("Zotero: {}", escape_peer(a));
-            }
-            eprintln!("{} calls, {}", out.calls, if out.completed { "completed" } else { "ended without completing (cancelled?)" });
-            if let Some(o) = arg_value(&rest, "--save") {
-                s.run("file.save", &json!({"path": o})).map_err(|e| e.to_string())?;
-                eprintln!("wrote {o}");
-            }
-            Ok(())
-        }
         "--version" | "-V" => write_stdout(|o| writeln!(o, "deskwerk-docs-cli {}", env!("CARGO_PKG_VERSION"))),
         "" | "help" | "--help" | "-h" => write_stdout(|o| write!(o, "{USAGE}")),
         other => Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
     }
-}
-
-/// At most 400 characters of `s`, for traces.
-fn clip(s: &str) -> String {
-    match s.char_indices().nth(400) {
-        Some((i, _)) => format!("{}…", s.get(..i).unwrap_or(s)),
-        None => s.to_string(),
-    }
-}
-
-/// Text from another program (Zotero, or whatever answered on its port) for one diagnostic
-/// line: backslashes, control characters (newline, escape, C1…), line separators and bidi
-/// overrides are shown as escapes (`\\`, `\n`, `\u{1b}`), so it can't end its line, drive the
-/// terminal or pass for other output.
-fn escape_peer(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') => {
-                out.extend(c.escape_unicode())
-            }
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 fn parity_markdown(p: &Value) -> String {

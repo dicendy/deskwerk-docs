@@ -38,7 +38,7 @@ native-speaker review (human).
   locale pick Arabic; the shell mirrors for it (ribbon, panes, File page, dialogs, menus), while the
   document canvas keeps its own direction.
 - Of the 675 English strings a scan extracts from `tl!(…)` calls and command labels/locations, each
-  catalog covers **661 (98%)**. Some newer dialog and pane strings (Equation tab tooltips, Zotero,
+  catalog covers **661 (98%)**. Some newer dialog and pane strings (Equation tab tooltips,
   Read Aloud) aren't wrapped in `tl!` yet, so they show in English in every
   language: the true share of visible strings is **~93–95%** (estimated).
 - Pending PRs: Norwegian Bokmål (#208) and Nynorsk (#210), Hebrew with RTL (#20). Arabic UI landed (#1195).

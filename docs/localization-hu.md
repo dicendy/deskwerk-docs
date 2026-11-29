@@ -52,7 +52,7 @@ kept, and strings added later fall back to English until they are translated.
 | Ribbon / Pane / Quick Access Toolbar | Menüszalag / Panel / Gyorselérési eszköztár |
 | Proofing / Word Count | Nyelvi ellenőrzés / Szavak száma |
 
-Product and format names stay as they are (Deskwerk Docs, PDF, DOCX, Markdown, MCP, Zotero). The Font
+Product and format names stay as they are (Deskwerk Docs, PDF, DOCX, Markdown, MCP). The Font
 dialog's preview sample is `AaBbYyZz ŐőŰű`, so the All Caps preview shows the Hungarian double
 acute capitals.
 

@@ -136,7 +136,6 @@ pub mod window_geometry;
 mod window_ui;
 mod windows;
 pub mod wordart_menus;
-pub mod zotero;
 
 use deskwerk_docs_engine::Session;
 use serde::{Deserialize, Serialize};
@@ -806,8 +805,6 @@ pub struct WordApp {
     pub(crate) smart_art_typing: Option<usize>,
     /// The tab shown before Outline view brought up the Outlining tab (restored when it closes).
     pub(crate) outline_prev_tab: Option<String>,
-    /// Zotero commands in flight (`ui.zotero.*`).
-    pub zotero: zotero::ZoteroLink,
     /// The egui context, once the first frame has run (background work wakes the UI with it).
     pub(crate) ctx: Option<egui::Context>,
     /// Whether the current command was entered by an input method's own transaction. The engine

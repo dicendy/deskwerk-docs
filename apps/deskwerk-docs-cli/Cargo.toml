@@ -18,6 +18,5 @@ deskwerk-docs-doc = { workspace = true }
 deskwerk-docs-engine = { workspace = true }
 deskwerk-docs-render = { workspace = true }
 deskwerk-docs-mcp = { workspace = true }
-deskwerk-docs-zotero = { workspace = true }
 serde_json = { workspace = true }
 sys-locale = "0.3"

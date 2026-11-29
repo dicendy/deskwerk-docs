@@ -26,8 +26,6 @@ pub fn enabled(app: &WordApp, id: &str) -> bool {
     }
     match app.session.registry.get(id) {
         Some(_) => app.session.why_disabled(id).is_none(),
-        // Zotero: one command at a time, and only in the desktop app.
-        None if id.starts_with("ui.zotero.") => app.zotero.busy.is_none() && !cfg!(target_arch = "wasm32"),
         None if id == "ui.linkTextBox" => enabled(app, "shape.link"),
         None if id == "ui.crop" => crate::crop::can_toggle(app),
         None => id.starts_with("ui."),
