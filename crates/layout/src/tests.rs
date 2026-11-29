@@ -9634,8 +9634,9 @@ fn no_column_balance_leaves_columns_before_a_continuous_break_unbalanced() {
 }
 
 /// Balancing before a continuous break with a table or an inline picture among the section's
-/// text: both columns get text and end level, to a table row or the picture's line, and the
-/// next section starts below them on the same page.
+/// text: both columns get text and end level, to a table row or to the picture's paragraph (it
+/// can't be split, so the columns may differ by up to its height), and the next section starts
+/// below them on the same page.
 #[test]
 fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break() {
     use deskwerk_docs_doc::section::{SectionProps, SectionStart};
@@ -9652,13 +9653,13 @@ fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break()
             (30.0, 10u32)
         } else {
             d.insert_object(&Pos::body(4, 0), picture(120.0, 60.0, Default::default()), &Default::default()).unwrap();
-            (70.0, 9u32)
+            (0.0, 9u32)
         };
         let l = lay(&d);
         let page = &l.pages[0];
         let mid = page.body.x + page.body.w / 2.0;
         let (mut left, mut right, mut after) = (0.0f32, 0.0f32, None);
-        let (mut n_left, mut n_right) = (0, 0);
+        let (mut n_left, mut n_right, mut tallest) = (0, 0, 0.0f32);
         for it in &page.items {
             let (x, bottom) = match it {
                 Placed::Lines { story: StoryRef::Body, path, para, l0, l1, x, y, .. } if path.0.len() == 1 => {
@@ -9666,7 +9667,9 @@ fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break()
                         after = Some(*y);
                         continue;
                     }
-                    (*x, item_bottom(*y, para, *l0, *l1).unwrap())
+                    let bottom = item_bottom(*y, para, *l0, *l1).unwrap();
+                    tallest = tallest.max(bottom - y);
+                    (*x, bottom)
                 }
                 Placed::Cell { rect, story: StoryRef::Body, .. } => (rect.x, rect.bottom()),
                 _ => continue,
@@ -9679,6 +9682,9 @@ fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break()
         }
         let case = if with_table { "table" } else { "picture" };
         assert!(n_left > 0 && n_right > 0, "{case}: {n_left} items left, {n_right} right");
+        // The picture's paragraph is the unit the columns are balanced by: they differ by less.
+        let tolerance = if with_table { tolerance } else { tallest + 1.0 };
+        assert!(tallest > 60.0 || with_table, "{case}: tallest paragraph {tallest}");
         assert!((left - right).abs() < tolerance, "{case}: columns end at {left} and {right}");
         let after = after.unwrap_or_else(|| panic!("{case}: the next section starts on page 1"));
         let bottom = left.max(right);
