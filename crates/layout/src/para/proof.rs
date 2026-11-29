@@ -1,5 +1,7 @@
 use super::{CharProps, Document, Paragraph, ResolvedChar};
 
+mod de;
+
 /// One run's proofing: its bytes in the paragraph, its language (`w:lang`, resolved through the
 /// styles: the document default, paragraph and character styles, direct formatting) and whether
 /// it is left unchecked ("Do not check spelling or grammar", hidden text, hyperlinks).
@@ -47,11 +49,33 @@ pub fn paragraph_issues(
     let text = proof_text(p);
     let spans: Vec<(std::ops::Range<usize>, deskwerk_docs_proof::ProofLang)> = runs.iter().map(|r| (r.range.clone(), r.lang)).collect();
     let skipped = skipped_ranges(runs);
-    let issues = deskwerk_docs_proof::check_text_with(&text, &spans, spelling, grammar, list_item);
+    let mut issues = deskwerk_docs_proof::check_text_with(&text, &spans, spelling, grammar, list_item);
+    if grammar && runs.iter().any(|r| de::is_german(r.lang)) {
+        german_grammar(&text, runs, list_item, &mut issues);
+    }
     if skipped.is_empty() {
         return issues;
     }
     issues.into_iter().filter(|i| !overlaps(&skipped, i.start, i.end)).collect()
+}
+
+/// Adds to `issues` (and keeps them in order) the German grammar issues ([`de::check`], which
+/// craft-proof has none of yet) wholly inside German runs, each in its run's language: the rules
+/// read the whole paragraph, so sentence boundaries are seen, but never tell an English
+/// quotation a German rule.
+fn german_grammar(text: &str, runs: &[ProofRun], list_item: bool, issues: &mut Vec<deskwerk_docs_proof::Issue>) {
+    let found = de::check(text, !list_item);
+    if found.is_empty() {
+        return;
+    }
+    for mut i in found {
+        let lang = lang_at(runs, i.start);
+        if de::is_german(lang) && lang_at(runs, i.end.saturating_sub(1)) == lang {
+            i.lang = lang;
+            issues.push(i);
+        }
+    }
+    issues.sort_by_key(|i| (i.start, i.end));
 }
 
 /// The byte ranges of the runs left unchecked, in order, those that overlap merged: their
@@ -151,5 +175,32 @@ mod tests {
             }
         }
         assert!(skipped_ranges(&[run(0..5, false)]).is_empty());
+    }
+
+    /// German grammar marks German runs only (`de-DE`, `de-AT`, `de-CH`), each issue in its run's
+    /// language, and never an English quotation in a German paragraph nor an English paragraph.
+    #[test]
+    fn german_grammar_marks_german_runs_only() {
+        use deskwerk_docs_proof::ProofLang;
+        let lang = |tag| ProofLang::from_tag(Some(tag));
+        let text = "Es regnet. wir bleiben in in Bonn. it is is fine.";
+        let english = text.find("it").unwrap();
+        for tag in ["de-DE", "de-AT", "de-CH", "de"] {
+            let runs = [
+                ProofRun { range: 0..english, lang: lang(tag), skip: false },
+                ProofRun { range: english..text.len(), lang: ProofLang::En, skip: false },
+            ];
+            let mut issues = Vec::new();
+            german_grammar(text, &runs, false, &mut issues);
+            let marked: Vec<&str> = issues.iter().map(|i| &text[i.start..i.end]).collect();
+            assert_eq!(marked, ["wir", "in in"], "{tag}");
+            assert!(issues.iter().all(|i| i.lang == lang(tag) && i.kind == deskwerk_docs_proof::IssueKind::Grammar), "{tag}");
+        }
+        let mut issues = Vec::new();
+        german_grammar(text, &[ProofRun { range: 0..text.len(), lang: ProofLang::En, skip: false }], false, &mut issues);
+        assert!(issues.is_empty());
+        let fr = [ProofRun { range: 0..text.len(), lang: lang("fr-FR"), skip: false }];
+        german_grammar(text, &fr, false, &mut issues);
+        assert!(issues.is_empty());
     }
 }

@@ -103,6 +103,8 @@ modules:
       - install -Dm644 share/metainfo/eu.deskwerk.Docs.metainfo.xml /app/share/metainfo/eu.deskwerk.Docs.metainfo.xml
       # Docs include the licences of the embedded craft-fonts (OFL-*.txt).
       - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/deskwerk-docs /app/share/doc/
+      # The bundled Language packs (unmodified craft-i18n archives), seeded at start-up.
+      - cp -R share/deskwerk-docs /app/share/
     sources:
       - type: dir
         path: stage

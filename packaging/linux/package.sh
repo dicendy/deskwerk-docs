@@ -67,6 +67,9 @@ mkdir -p "$STAGE/usr/share/icons"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
 mkdir -p "$STAGE/usr/share/doc/deskwerk-docs"
 copy_docs "$STAGE/usr/share/doc/deskwerk-docs"
+# The German and French Language packs, so their spelling works offline from the first start: the
+# app seeds them from here into its font store (crates/engine/src/packs/bundled.rs).
+"$ROOT/packaging/language-packs.sh" "$STAGE/usr/share/deskwerk-docs/language-packs"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$APP_ID.desktop"

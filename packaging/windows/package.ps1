@@ -7,8 +7,8 @@
     deskwerk-docs-<version>-windows-<arch>.msi            installer (WiX v5), one dual-scope package: for the
                                                       current user by default, no admin rights (#39);
                                                       "Everyone on this computer" installs per machine
-    deskwerk-docs-<version>-windows-<arch>-portable.zip   deskwerk-docs.exe + deskwerk-docs-cli.exe, the document icon
-                                                          and the licence files
+    deskwerk-docs-<version>-windows-<arch>-portable.zip   deskwerk-docs.exe + deskwerk-docs-cli.exe, the document icon,
+                                                          the licence files and the bundled Language packs
 
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the portable
   zip needs the Visual C++ redistributable. Signing is delegated to sign.ps1 (skipped with a
@@ -107,6 +107,36 @@ $FontPackLicences = Join-Path $AppNotices 'font-pack-licences'
 New-Item -ItemType Directory -Force -Path $FontPackLicences | Out-Null
 Copy-Item -Path (Join-Path $Root 'assets\webfonts\licenses\*.txt'), (Join-Path $Root 'assets\webfonts\manifest.tsv') -Destination $FontPackLicences
 
+# ---- bundled Language packs ---------------------------------------------------------------------
+# German and French spelling offline from the first start: craft-i18n's archives, unmodified and
+# checked against packaging\language-packs.tsv (as packaging/language-packs.sh does elsewhere). The
+# app seeds them into its font store from language-packs\ next to the exe (crates\engine\src\packs\bundled.rs).
+$PacksRoot = Join-Path $Stage 'language-packs-root'
+$Packs = Join-Path $PacksRoot 'language-packs'
+$PackCache = Join-Path $TargetDir 'language-packs'
+New-Item -ItemType Directory -Force -Path $Packs, $PackCache | Out-Null
+$PackBase = 'https://github.com/storytold/craft-i18n/releases/download/language-packs-2/'
+function Test-Pack([string] $Path, [string] $Sha, [int64] $Size) {
+  return (Test-Path -LiteralPath $Path) -and ((Get-Item -LiteralPath $Path).Length -eq $Size) -and
+    ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $Sha)
+}
+foreach ($line in Get-Content (Join-Path $Root 'packaging\language-packs.tsv')) {
+  if (-not $line.Trim() -or $line.StartsWith('#')) { continue }
+  $locale, $sha, $size = $line -split "`t"
+  $cached = Join-Path $PackCache "$locale.tar.zst"
+  if (-not (Test-Pack $cached $sha $size)) {
+    $part = "$cached.part"
+    Invoke-WebRequest -Uri "$PackBase$locale.tar.zst" -OutFile $part -MaximumRetryCount 5 -RetryIntervalSec 5
+    if (-not (Test-Pack $part $sha $size)) {
+      Remove-Item -Force $part
+      throw "$locale.tar.zst is not the pinned archive (expected $size bytes, sha256 $sha)"
+    }
+    Move-Item -Force $part $cached
+  }
+  Copy-Item -LiteralPath $cached -Destination $Packs
+}
+Copy-Item -LiteralPath (Join-Path $Root 'packaging\language-packs-README.txt') -Destination (Join-Path $Packs 'README.txt')
+
 # ---- font notices for the MSI ------------------------------------------------------------------
 # The portable ZIP already carries these notices; stage the complete files before MSI creation too.
 $Docs = Join-Path $Stage 'font-licences'
@@ -133,6 +163,7 @@ Invoke-Native "wix build" {
     -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
     -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\deskwerk-docs.ico')" `
     -d "AppNoticesDir=$AppNotices" -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "Scope=perUserOrMachine" `
+    -d "LanguagePacksDir=$PacksRoot" `
     -o $Msi
 }
 # Check the compiled scope, path and registration contract before signing.
@@ -160,6 +191,7 @@ if ($env:CRAFT_FONTS_DIR) {
   }
 }
 Copy-Item -Recurse -Path $FontPackLicences -Destination $Portable
+Copy-Item -Recurse -Path $Packs -Destination $Portable
 $Zip = Join-Path $Dist "deskwerk-docs-$Version-windows-$Arch-portable.zip"
 Remove-Item -Force $Zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $Portable -DestinationPath $Zip

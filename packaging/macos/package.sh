@@ -123,6 +123,9 @@ cp "$ROOT/assets/app-icon/document.icns" "$APP/Contents/Resources/Deskwerk Docs 
 # The licence files (LICENSE-*, NOTICE, ATTRIBUTION.md), the font pack's licences and, when built
 # with CRAFT_FONTS_DIR, those of the embedded craft-fonts fonts.
 copy_docs "$APP/Contents/Resources"
+# The German and French Language packs (data the app seeds into its font store at start-up, so
+# their spelling works offline: crates/engine/src/packs/bundled.rs).
+"$ROOT/packaging/language-packs.sh" "$APP/Contents/Resources/language-packs"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" \
   -e "s/@BUILD_SHA@/${DESKWERK_DOCS_BUILD_SHA:-unknown}/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
@@ -227,6 +230,7 @@ CLI_DIR="$WORK/deskwerk-docs-cli-$VERSION-macos-$ARCH"
 mkdir -p "$CLI_DIR"
 cp "$WORK/bin/deskwerk-docs-cli" "$CLI_DIR/"
 copy_docs "$CLI_DIR"
+"$ROOT/packaging/language-packs.sh" "$CLI_DIR/language-packs"
 sign --options runtime "$CLI_DIR/deskwerk-docs-cli"
 codesign --verify --strict --verbose=2 "$CLI_DIR/deskwerk-docs-cli"
 rm -f "$CLI_ZIP"

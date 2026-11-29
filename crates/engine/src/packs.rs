@@ -22,6 +22,8 @@ use serde::Serialize;
 use crate::{CmdError, Session};
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod bundled;
+#[cfg(not(target_arch = "wasm32"))]
 mod store;
 
 /// Longest locale tag taken, in bytes (BCP 47 tags in practice stay under 20).
@@ -155,10 +157,22 @@ pub fn set_backend(backend: Option<Arc<dyn Backend>>) {
 /// never can). The pack index is the pinned one, or `CRAFT_LANGUAGE_PACK_INDEX` (a URL or a path,
 /// for testing packs before they are published), which the font store reads itself. Returns
 /// whether there is a store folder.
+///
+/// The packs the desktop package ships ([`bundled`]: German and French) are seeded into the
+/// store first, so their languages are checked offline from the first start.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn use_font_store(user: bool) -> bool {
     match store::FontStoreBackend::new(user) {
         Some(b) => {
+            if let (Some(from), Some(packs)) = (bundled::bundle_dir(), b.packs_dir()) {
+                for (locale, r) in bundled::seed(&from, &packs) {
+                    match r {
+                        bundled::Seeded::Installed => log::info!("bundled Language pack {locale}: installed"),
+                        bundled::Seeded::Failed(e) => log::warn!("bundled Language pack {locale}: {e}"),
+                        _ => {}
+                    }
+                }
+            }
             set_backend(Some(Arc::new(b)));
             true
         }

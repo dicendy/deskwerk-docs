@@ -43,6 +43,9 @@
       <?endif?>
       <ComponentGroupRef Id="DeskwerkDocsFiles" />
       <ComponentGroupRef Id="DeskwerkDocsDesktop" />
+      <?ifdef LanguagePacksDir ?>
+      <ComponentGroupRef Id="LanguagePacks" />
+      <?endif?>
     </Feature>
   </Package>
 
@@ -53,6 +56,13 @@
     <?if $(var.HasCraftFontLicences) = 1 ?>
     <ComponentGroup Id="CraftFontLicences" Directory="INSTALLFOLDER">
       <Files Include="$(var.DocsDir)\**" />
+    </ComponentGroup>
+    <?endif?>
+    <?ifdef LanguagePacksDir ?>
+    <!-- The bundled Language packs (package.ps1): language-packs\*.tar.zst next to the exe, data
+         the app seeds into its font store at start-up. Optional, so the installer tests build without. -->
+    <ComponentGroup Id="LanguagePacks" Directory="INSTALLFOLDER">
+      <Files Include="$(var.LanguagePacksDir)\**" />
     </ComponentGroup>
     <?endif?>
     <ComponentGroup Id="DeskwerkDocsFiles" Directory="INSTALLFOLDER">

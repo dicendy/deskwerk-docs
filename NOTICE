@@ -159,6 +159,25 @@ list (author, source, license) is in ATTRIBUTION.md.
     FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
     OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
+- Bundled Language packs (desktop packages only; the web build has none): the Windows, macOS,
+  Linux, FreeBSD and Flatpak packages ship craft-i18n's Language pack archives de, de-ch and fr
+  (release language-packs-2, https://github.com/storytold/craft-i18n/releases/tag/language-packs-2)
+  unmodified, as separate data files in a language-packs folder next to the program, with
+  README.txt; packaging/language-packs.tsv pins each archive's size and SHA-256. The program
+  unpacks them into its Language packs folder at start-up and reads them as data, as it reads a
+  system dictionary; it contains no part of them. Each archive holds its pack.toml (sources,
+  versions and licences) and the licence texts in LICENCES/.
+  - de, de-ch: German spelling dictionaries de_DE_frami and de_CH_frami (igerman98 by Björn
+    Jacke, with the frami additions by Franz Michael Baumann), under GPL-2.0-only OR
+    GPL-3.0-only. Source: https://www.j3e.de/ispell/igerman98/ and
+    https://github.com/LibreOffice/dictionaries/tree/4f1df64b2e8e14751aa7c2205d170ca016071315/de.
+    The GPL covers these dictionary files only; they are an aggregate with Deskwerk Docs, not
+    part of it.
+  - fr: French spelling dictionary, Dictionnaires orthographiques français 7.7 by Olivier R.
+    (Grammalecte, https://grammalecte.net/), under MPL-2.0. Source:
+    https://github.com/LibreOffice/dictionaries/tree/4f1df64b2e8e14751aa7c2205d170ca016071315/fr_FR/dictionaries.
+  - Hyphenation patterns in the packs (German, French: hyph-utf8, hyph-fr) under the MIT
+    License, with their notices in the archives.
 - Application-drawn UI icons (crates/ui-egui/src/icons.rs) are original work, MIT OR Apache-2.0;
   the bundled egui font icons have the separate notice below.
 

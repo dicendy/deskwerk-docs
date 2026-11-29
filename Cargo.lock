@@ -1104,7 +1104,7 @@ dependencies = [
 [[package]]
 name = "craft-proof"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=01315d9c92b5b0e69082d35ca56099461a1efd45#01315d9c92b5b0e69082d35ca56099461a1efd45"
+source = "git+https://github.com/storytold/craft-libs?rev=711bb1afcb0cea358afbb54ba4d8b0cc6f48828c#711bb1afcb0cea358afbb54ba4d8b0cc6f48828c"
 dependencies = [
  "log",
  "miniz_oxide 0.9.1",
@@ -1470,8 +1470,11 @@ dependencies = [
  "log",
  "regex",
  "regex-automata",
+ "ruzstd",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
+ "tar",
  "thiserror 2.0.21",
  "zeroize",
  "zip 3.0.0",

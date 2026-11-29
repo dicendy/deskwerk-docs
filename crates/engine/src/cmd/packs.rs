@@ -847,5 +847,112 @@ mod tests {
         });
     }
 
+    /// `text` in a document whose whole paragraph is tagged `tag`, and its proofing issues.
+    fn issues_tagged(text: &str, tag: &str) -> Vec<Value> {
+        let mut s = Session::new(deskwerk_docs_doc::Document::from_text(text));
+        s.doc
+            .format_range(&deskwerk_docs_doc::Pos::body(0, 0), &deskwerk_docs_doc::Pos::body(0, text.len()), &|c| c.lang = Some(tag.into()))
+            .unwrap();
+        s.run("review.issues", &json!({})).unwrap().as_array().cloned().unwrap_or_default()
+    }
+
+    /// The marked text of `issues` of `kind` ("spelling", "grammar").
+    fn marked<'a>(issues: &'a [Value], kind: &str) -> Vec<&'a str> {
+        issues.iter().filter(|i| i["kind"] == kind).filter_map(|i| i["text"].as_str()).collect()
+    }
+
+    /// A run tagged German (Germany or Austria) reads its spelling from the German Language pack,
+    /// with no system dictionary, and gets the German grammar marks; French text gets the French
+    /// ones. Small fixture packs: the real archives are checked below.
+    #[test]
+    fn german_and_french_runs_use_their_packs_and_grammar() {
+        use deskwerk_docs_proof::ProofLang;
+        let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _reset = Reset;
+        let dir = std::env::temp_dir().join(format!("deskwerk-docs-de-fr-fixture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (locale, name, words) in
+            [("de", "Deutsch", "Das\nHaus\nsteht\nan\nder\nStraße\nes\nregnet\nin\nBonn\n"), ("fr", "Français", "Bonjour\nça\nva\n")]
+        {
+            let d = dir.join(locale);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("pack.toml"), format!("locale = \"{locale}\"\nname = \"{name}\"\nlicence = \"MIT\"\nclass = \"Embeddable\"\n"))
+                .unwrap();
+            std::fs::write(d.join("spelling.aff"), "SET UTF-8\n").unwrap();
+            std::fs::write(d.join("spelling.dic"), format!("{}\n{words}", words.lines().count())).unwrap();
+        }
+        deskwerk_docs_proof::packs::set_packs_dir(Some(dir.clone()));
+        let found = |tag| deskwerk_docs_proof::pack_dictionary_file(ProofLang::from_tag(Some(tag)));
+        let (de_file, at_file) = (found("de-DE"), found("de-AT"));
+        let german = issues_tagged("Das Haus steht an der Strase. es regnet in in Bonn .", "de-DE");
+        let austrian = issues_tagged("Das Haus steht an der Strase.", "de-AT");
+        let french = issues_tagged("Bonjour! Ça va?", "fr-FR");
+        deskwerk_docs_proof::packs::set_packs_dir(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(de_file.as_ref().is_some_and(|f| f.starts_with(&dir)), "German spelling reads the pack: {de_file:?}");
+        assert!(at_file.as_ref().is_some_and(|f| f.starts_with(&dir)), "and Austrian German too: {at_file:?}");
+        assert_eq!(marked(&german, "spelling"), ["Strase"], "{german:?}");
+        assert_eq!(marked(&german, "grammar"), ["es", "in in", " ."], "{german:?}");
+        assert!(german.iter().all(|i| i["lang"].as_str().is_some_and(|l| l.starts_with("de"))), "{german:?}");
+        assert!(german.iter().any(|i| i["message"] == "Möglicher Rechtschreibfehler"), "{german:?}");
+        assert_eq!(marked(&austrian, "spelling"), ["Strase"], "{austrian:?}");
+        assert!(marked(&french, "spelling").is_empty(), "{french:?}");
+        let fr_grammar: Vec<&Value> = french.iter().filter(|i| i["kind"] == "grammar").collect();
+        assert_eq!(fr_grammar.len(), 2, "a narrow no-break space before ! and ?: {french:?}");
+        assert!(
+            fr_grammar
+                .iter()
+                .all(|i| i["lang"].as_str().is_some_and(|l| l.starts_with("fr")) && i["message"].as_str().is_some_and(|m| m.contains("insécable"))),
+            "{french:?}"
+        );
+    }
+
+    /// The German, Swiss German and French packs the desktop packages ship, seeded from their
+    /// release archives as the app does at start-up: their spelling and French hyphenation on
+    /// the real dictionaries. Needs the archives (`packaging/language-packs.sh <dir>`) in
+    /// `DESKWERK_DOCS_TEST_LANGUAGE_PACKS`; CI sets it, with `_REQUIRED` so a missing folder fails.
+    #[test]
+    fn the_bundled_german_and_french_packs_check_spelling() {
+        use deskwerk_docs_proof::ProofLang;
+        let Some(from) = std::env::var_os("DESKWERK_DOCS_TEST_LANGUAGE_PACKS").map(std::path::PathBuf::from) else {
+            assert!(std::env::var_os("DESKWERK_DOCS_TEST_LANGUAGE_PACKS_REQUIRED").is_none(), "DESKWERK_DOCS_TEST_LANGUAGE_PACKS is not set");
+            return;
+        };
+        let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _reset = Reset;
+        let dir = std::env::temp_dir().join(format!("deskwerk-docs-bundled-packs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let seeded = crate::packs::bundled::seed(&from, &dir);
+        assert!(seeded.iter().all(|(_, r)| *r == crate::packs::bundled::Seeded::Installed), "{seeded:?}");
+        let fr = ProofLang::from_tag(Some("fr-FR"));
+        let limits = deskwerk_docs_proof::hyphen::Limits::default();
+        deskwerk_docs_proof::packs::set_packs_dir(Some(dir.clone()));
+        let spelled = |w: &str, tag| deskwerk_docs_proof::is_correct_in(w, ProofLang::from_tag(Some(tag)));
+        let german_ok = ["Rechtschreibung", "Straße", "Häuser", "Zusammenarbeit"].map(|w| (w, spelled(w, "de-DE")));
+        let german_bad = ["Strase", "Hauus", "Rechtschreibunk"].map(|w| (w, spelled(w, "de-DE")));
+        let austrian = [("Häuser", spelled("Häuser", "de-AT")), ("Hauus", spelled("Hauus", "de-AT"))];
+        let swiss = [("Strasse", spelled("Strasse", "de-CH")), ("Hauus", spelled("Hauus", "de-CH"))];
+        let french_ok = ["maison", "école", "l’école", "aujourd'hui", "œuvre", "Bonjour"].map(|w| (w, spelled(w, "fr-FR")));
+        let french_bad = ["maisonn", "documant", "aujourdhui"].map(|w| (w, spelled(w, "fr-FR")));
+        let hyphenated = deskwerk_docs_proof::hyphen::word_breaks_in("constitution", fr);
+        let points = deskwerk_docs_proof::hyphen::hyphen_points_in("constitution", &limits, fr);
+        let german = issues_tagged("Die Rechtschreibung ist gut. das Haus ist ist alt , und die Strase auch.", "de-DE");
+        let french = issues_tagged("La maison est belle! Le documant est prêt.", "fr-FR");
+        deskwerk_docs_proof::packs::set_packs_dir(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(german_ok.iter().all(|(_, ok)| *ok), "German words: {german_ok:?}");
+        assert!(german_bad.iter().all(|(_, ok)| !*ok), "German misspellings: {german_bad:?}");
+        assert_eq!(austrian, [("Häuser", true), ("Hauus", false)]);
+        assert_eq!(swiss, [("Strasse", true), ("Hauus", false)]);
+        assert!(french_ok.iter().all(|(_, ok)| *ok), "French words: {french_ok:?}");
+        assert!(french_bad.iter().all(|(_, ok)| !*ok), "French misspellings: {french_bad:?}");
+        assert_eq!(hyphenated.1, deskwerk_docs_proof::hyphen::Source::Patterns, "French hyphenation from the pack: {hyphenated:?}");
+        assert!(!points.is_empty(), "constitution hyphenates: {points:?}");
+        assert_eq!(marked(&german, "spelling"), ["Strase"], "{german:?}");
+        assert_eq!(marked(&german, "grammar"), ["das", "ist ist", " ,"], "{german:?}");
+        assert_eq!(marked(&french, "spelling"), ["documant"], "{french:?}");
+        assert_eq!(marked(&french, "grammar"), ["!"], "{french:?}");
+    }
+
     use crate::packs::Pack;
 }

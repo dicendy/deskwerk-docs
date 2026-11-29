@@ -90,6 +90,9 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DESKWERK_DOCS_BUILD_DATE/g" \
   "$LINUX/$APP_ID.metainfo.xml.in" >"$STAGE/share/metainfo/$APP_ID.metainfo.xml"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/share/icons/"
 copy_docs "$STAGE/share/doc/deskwerk-docs"
+# The German and French Language packs, seeded into the font store at start-up
+# (crates/engine/src/packs/bundled.rs).
+"$ROOT/packaging/language-packs.sh" "$STAGE/share/deskwerk-docs/language-packs"
 
 # ---- .tar.gz -------------------------------------------------------------------------------------
 mkdir -p "$DIST"

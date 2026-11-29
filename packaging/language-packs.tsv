@@ -1,0 +1,6 @@
+# The Language packs the desktop packages ship (crates/engine/src/packs/bundled.rs has the same rows).
+# Unmodified craft-i18n release archives, from https://github.com/storytold/craft-i18n/releases/download/language-packs-2/<locale>.tar.zst
+# locale	sha256	size
+de	861430d65af4cd3dddc8144bd9eccf1d1e5da24abc0b5d5f0f60ffac8c4c05a1	1126821
+de-ch	c1242c6da8f44d2539ab5d18a23b1ce80ae527e00d7c22922bc533c98d9903f3	1124045
+fr	62b340e78f46264c14848f03c8d7475da4e777b5ee9ac047e9fd9b1f58030cd9	311121

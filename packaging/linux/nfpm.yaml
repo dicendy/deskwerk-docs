@@ -84,6 +84,10 @@ contents:
   - src: ${STAGE}/usr/share/doc/deskwerk-docs/
     dst: /usr/share/doc/deskwerk-docs/
     type: tree
+  # The bundled Language packs (unmodified craft-i18n archives, read at runtime).
+  - src: ${STAGE}/usr/share/deskwerk-docs/
+    dst: /usr/share/deskwerk-docs/
+    type: tree
 
 scripts:
   postinstall: packaging/linux/postinst.sh

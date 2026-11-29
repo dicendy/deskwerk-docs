@@ -63,6 +63,14 @@ jobs:
             echo "CRAFT_I18N_REQUIRED=1" >> "$GITHUB_ENV"
           fi
 
+      # The German and French Language packs the desktop packages ship, so the tests check their
+      # spelling and hyphenation on the real dictionaries (crates/engine/src/cmd/packs.rs).
+      - name: Language packs
+        run: |
+          packaging/language-packs.sh "$RUNNER_TEMP/language-packs"
+          echo "DESKWERK_DOCS_TEST_LANGUAGE_PACKS=$RUNNER_TEMP/language-packs" >> "$GITHUB_ENV"
+          echo "DESKWERK_DOCS_TEST_LANGUAGE_PACKS_REQUIRED=1" >> "$GITHUB_ENV"
+
       - name: Free disk space
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL

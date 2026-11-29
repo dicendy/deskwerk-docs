@@ -108,6 +108,8 @@ modules:
       - install -Dm644 packaging/linux/eu.deskwerk.Docs.desktop /app/share/applications/eu.deskwerk.Docs.desktop
       - install -Dm644 packaging/linux/eu.deskwerk.Docs.mime.xml /app/share/mime/packages/eu.deskwerk.Docs.xml
       - mkdir -p /app/share/icons && cp -R assets/app-icon/hicolor /app/share/icons/
+      # The bundled Language packs: the archives below, checked again against packaging/language-packs.tsv.
+      - DESKWERK_DOCS_LANGUAGE_PACKS_FROM=language-packs packaging/language-packs.sh /app/share/deskwerk-docs/language-packs
       - >-
         version=$(awk '/^\[/{p=($0=="[workspace.package]");next} p&&$1=="version"{gsub(/[" ]/,"",$3);print $3;exit}' Cargo.toml);
         install -d /app/share/metainfo;
@@ -128,4 +130,17 @@ modules:
         url: https://github.com/storytold/craft-i18n
         commit: 1e515422afdda2f317af430c1f9d68a5f83935b4
         dest: craft-i18n
+      # The Language packs the desktop packages ship (packaging/language-packs.tsv has the same rows).
+      - type: file
+        url: https://github.com/storytold/craft-i18n/releases/download/language-packs-2/de.tar.zst
+        sha256: 861430d65af4cd3dddc8144bd9eccf1d1e5da24abc0b5d5f0f60ffac8c4c05a1
+        dest: language-packs
+      - type: file
+        url: https://github.com/storytold/craft-i18n/releases/download/language-packs-2/de-ch.tar.zst
+        sha256: c1242c6da8f44d2539ab5d18a23b1ce80ae527e00d7c22922bc533c98d9903f3
+        dest: language-packs
+      - type: file
+        url: https://github.com/storytold/craft-i18n/releases/download/language-packs-2/fr.tar.zst
+        sha256: 62b340e78f46264c14848f03c8d7475da4e777b5ee9ac047e9fd9b1f58030cd9
+        dest: language-packs
       - cargo-sources.json
