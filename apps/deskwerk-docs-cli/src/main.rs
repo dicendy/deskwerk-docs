@@ -27,6 +27,8 @@ USAGE:
   deskwerk-docs-cli info <file>                   pages, words, paragraphs, properties (JSON)
   deskwerk-docs-cli text <file>                   plain text
   deskwerk-docs-cli inspect <file>                document structure (JSON)
+  deskwerk-docs-cli pages <file>                  each page's lines: paragraph, text, position and how
+                                              each line ends (JSON), to compare pagination
   deskwerk-docs-cli render <file> <out.png> [--page N] [--scale S]
   deskwerk-docs-cli run [--file F | --template T] [--script FILE|-] --cmd 'id={json}' [--cmd …]
                     [--save OUT] [--print] [--author NAME]
@@ -71,7 +73,7 @@ same output on every machine.
 ";
 
 /// The subcommands, in `USAGE` order; `--help` or `-h` after any of them prints `USAGE` (#968).
-const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "render", "run", "commands", "parity", "mcp", "zotero"];
+const SUBCOMMANDS: &[&str] = &["convert", "info", "text", "inspect", "pages", "render", "run", "commands", "parity", "mcp", "zotero"];
 
 fn wants_help(cmd: &str, rest: &[String]) -> bool {
     SUBCOMMANDS.contains(&cmd) && rest.iter().any(|a| a == "--help" || a == "-h")
@@ -100,7 +102,7 @@ fn open(path: &Path, password: Option<&str>) -> Result<Session, String> {
 
 /// The commands that open a file, and which positional argument it is, excluding option values.
 /// `run` opens the value of `--file`.
-const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("render", 0), ("zotero", 1)];
+const OPENS_FILE: &[(&str, usize)] = &[("convert", 0), ("info", 0), ("text", 0), ("inspect", 0), ("pages", 0), ("render", 0), ("zotero", 1)];
 
 /// The arguments as text. Only the file the command opens may have a name that isn't valid Unicode,
 /// such as a Latin-1 one (#1440): it comes back as the path to open, and lossy among the arguments.
@@ -491,6 +493,16 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
             let mut s = open(paths.first().ok_or_else(missing_argument)?, password.as_deref())?;
             let tree = serde_json::to_string_pretty(&s.run("document.inspect", &json!({})).map_err(|e| e.to_string())?).unwrap_or_default();
             write_stdout(|o| writeln!(o, "{tree}"))
+        }
+        "pages" => {
+            validate_options("pages", &rest, PASSWORD_OPTIONS)?;
+            let paths = positionals(&rest, PASSWORD_OPTIONS);
+            let password = password_from(&rest)?;
+            let mut s = open(paths.first().ok_or_else(missing_argument)?, password.as_deref())?;
+            let l = s.layout();
+            let breaks = deskwerk_docs_engine::layout::PageBreaks::of(&s.doc, &l);
+            let json = serde_json::to_string_pretty(&breaks).map_err(|e| e.to_string())?;
+            write_stdout(|o| writeln!(o, "{json}"))
         }
         "render" => {
             validate_options("render", &rest, RENDER_OPTIONS)?;

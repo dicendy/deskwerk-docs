@@ -15203,3 +15203,25 @@ fn turned_cell_float_keeps_its_along_text_offset() {
         assert!((confined.y - reference.y).abs() < 0.01, "{direction:?}: {confined:?} vs {reference:?}");
     }
 }
+
+/// The page-comparison harness's record of a layout: each page's lines in order, with their
+/// paragraph, text and how they end.
+#[test]
+fn page_breaks_list_each_page_s_lines() {
+    let brk = deskwerk_docs_doc::para::PAGE_BREAK;
+    let d = bundled_font_text(&format!("One\nTwo{brk}\nThree"));
+    let l = lay(&d);
+    let b = PageBreaks::of(&d, &l);
+    assert_eq!(b.pages.len(), 2);
+    let texts = |p: usize| b.pages[p].lines.iter().map(|l| (l.path.clone(), l.text.clone(), l.ends)).collect::<Vec<_>>();
+    let first = texts(0);
+    assert_eq!(first[0], (vec![0], "One".to_string(), "paragraph"));
+    assert!(first[1].0 == vec![1] && first[1].1.starts_with("Two") && first[1].2 == "page", "{first:?}");
+    assert_eq!(texts(1), vec![(vec![2], "Three".to_string(), "paragraph")]);
+    assert!(b.pages.iter().all(|p| p.lines.windows(2).all(|w| w[0].top < w[1].top)), "{b:?}");
+    assert!(b.pages[0].lines.iter().all(|l| l.story == "body" && l.height > 0.0));
+    assert_eq!((b.pages[1].page, b.pages[1].number, b.pages[1].section), (2, 2, 0));
+    let v = serde_json::to_value(&b).unwrap();
+    assert_eq!(v["pages"][1]["lines"][0]["text"], "Three");
+    assert_eq!(v["pages"][0]["lines"][1]["ends"], "page");
+}

@@ -41,6 +41,7 @@ pub use para::{LineEnd, ParaLayout};
 pub use table::{autofit_widths, cell_margins, measure_table_columns};
 
 mod boxes;
+mod breaks;
 mod cache;
 mod ctx;
 mod floats;
@@ -56,6 +57,7 @@ mod table_flow;
 #[cfg(test)]
 use boxes::{BOX_INSET_X, BOX_INSET_Y};
 use boxes::{BoxInput, BoxLayout, Edges, fit_box, layout_box, push_para};
+pub use breaks::{LineBreak, PageBreaks, PageLines};
 pub use cache::LayoutCache;
 use cache::{MAX_TOTAL_PASSES, Totals};
 #[cfg(test)]
