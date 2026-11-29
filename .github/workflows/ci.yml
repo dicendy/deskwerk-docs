@@ -15,8 +15,6 @@ concurrency:
 
 jobs:
   gate:
-    # Pushes and manual runs use our own build server (warm cache); pull requests from
-    # forks never run there, they stay on GitHub-hosted runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
