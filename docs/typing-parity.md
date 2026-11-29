@@ -564,7 +564,8 @@ address are checked (`address_after_a_wide_space_is_an_internet_token`, in craft
   since the field was last cleared, so `hello` then `мир` gives `риhelloм`. The text is no
   longer repeated, but the cause of the caret jump hasn't been found and isn't worked around.
 - Word's body font Aptos isn't installed outside Office; our substitute (Carlito, else Helvetica
-  Neue) is wider, so lines wrap earlier than in Word. Needs a metric-matched open substitute.
+  Neue; Open Sans with the font pack) has other widths, so lines wrap elsewhere than in Word. Needs
+  a metric-matched open substitute; why none can be made now: [layout-parity.md](layout-parity.md#aptos).
 - Moving paragraphs with Track Changes on isn't recorded as a tracked move; whole table rows
   don't move yet (a selection across cells is refused). Go Back's places aren't mapped through
   later edits (they are clamped to the document).
