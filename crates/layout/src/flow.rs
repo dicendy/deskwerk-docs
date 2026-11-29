@@ -261,7 +261,9 @@ impl<'a> Flow<'a> {
         // ended with a page break, nor (from Word 2013's layout, compatibility mode 15) for a page
         // break before; a section break or, in older modes, a page break before keeps it.
         let after_break_mark = std::mem::take(&mut pb.after_break_mark);
-        if pb.at_top() && (after_break_mark || (broke_before && ctx.doc.settings.compat_mode >= 15)) {
+        // `w:suppressSpBfAfterPgBrk`: none after a manual page or column break either, in any mode.
+        let after_hard_break = std::mem::take(&mut pb.after_hard_break) && ctx.doc.settings.compat.suppress_space_after_page_break;
+        if pb.at_top() && (after_break_mark || after_hard_break || (broke_before && ctx.doc.settings.compat_mode >= 15)) {
             before = 0.0;
         } else if pb.at_top()
             && !ctx.doc.settings.sum_paragraph_spacing
@@ -439,7 +441,7 @@ impl<'a> Flow<'a> {
             }
             fit.notes.extend(line_notes);
             fit.l1 += 1;
-            if self.ends_page(pb, l, &mut fit) || split {
+            if self.ends_page(pb, l, &mut fit, ctx.doc.settings.compat.split_page_break_and_para_mark) || split {
                 break;
             }
         }
@@ -461,13 +463,15 @@ impl<'a> Flow<'a> {
     }
 
     /// Whether the line (just taken, `fit.l1` is after it) forces a break, noted in `fit`.
-    fn ends_page(&self, pb: &PageBuilder, l: &para::Line, fit: &mut Fit) -> bool {
+    /// `split_mark` (`w:splitPgBreakAndParaMark`): the paragraph mark after a page break that ends
+    /// the paragraph goes to the next page, as the first line there, instead of staying with the break.
+    fn ends_page(&self, pb: &PageBuilder, l: &para::Line, fit: &mut Fit, split_mark: bool) -> bool {
         if !matches!(l.end, LineEnd::PageBreak | LineEnd::ColumnBreak) || pb.web {
             return false;
         }
         fit.forced = Some(l.end);
         let mark_follows = self.pl.lines.get(fit.l1).is_some_and(|m| only_markers(self.p, m.start..m.stop));
-        if l.end == LineEnd::PageBreak && fit.l1 + 1 == self.n() && mark_follows {
+        if l.end == LineEnd::PageBreak && fit.l1 + 1 == self.n() && mark_follows && !split_mark {
             fit.l1 += 1;
             fit.mark_with_break = true;
         }
@@ -596,13 +600,18 @@ impl<'a> Flow<'a> {
             }
             Some(LineEnd::PageBreak) if starts_with_break && !pb.web => {
                 pb.new_page(block, body_top);
-                self.space_here = self.pl.rp.space_before.max(0.0);
+                // `w:suppressSpBfAfterPgBrk`: no space before at the top of the new page.
+                self.space_here = if ctx.doc.settings.compat.suppress_space_after_page_break { 0.0 } else { self.pl.rp.space_before.max(0.0) };
                 pb.y += self.space_here;
             }
-            Some(LineEnd::PageBreak) => pb.new_page(block, body_top),
+            Some(LineEnd::PageBreak) => {
+                pb.new_page(block, body_top);
+                pb.after_hard_break = true;
+            }
             Some(LineEnd::ColumnBreak) => {
                 pb.col_break_page = Some(pb.pages.len().saturating_sub(1));
                 pb.advance(block, body_top);
+                pb.after_hard_break = true;
                 self.rewidth_after_column_break(ctx, pb);
             }
             _ if self.l0 < self.n() => pb.advance(block, body_top),

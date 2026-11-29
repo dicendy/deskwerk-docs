@@ -39,6 +39,16 @@ impl Reader<'_> {
                     }
                     s.sum_paragraph_spacing = k.children("w:doNotUseHTMLParagraphAutoSpacing").any(on_off);
                     s.do_not_expand_shift_return = k.children("w:doNotExpandShiftReturn").any(on_off);
+                    let set = |name: &str| k.children(name).any(on_off);
+                    s.compat = deskwerk_docs_doc::LegacyCompat {
+                        no_column_balance: set("w:noColumnBalance"),
+                        split_page_break_and_para_mark: set("w:splitPgBreakAndParaMark"),
+                        no_tab_hanging_indent: set("w:noTabHangInd"),
+                        no_indent_numbering_tab: set("w:doNotUseIndentAsNumberingTabStop"),
+                        no_break_floating_tables: set("w:doNotBreakWrappedTables"),
+                        suppress_space_after_page_break: set("w:suppressSpBfAfterPgBrk"),
+                        spacing_in_whole_points: set("w:spacingInWholePoints"),
+                    };
                 }
                 "w:trackRevisions" => s.track_changes = on_off(k),
                 "w:doNotTrackMoves" => s.track_moves = !on_off(k),

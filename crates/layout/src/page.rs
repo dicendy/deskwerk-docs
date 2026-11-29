@@ -35,6 +35,9 @@ pub(crate) struct PageBuilder<'a> {
     /// The previous paragraph ended with a page break (its mark stayed with the break): the next
     /// paragraph, first on the new page, gets no space before (Word).
     pub(crate) after_break_mark: bool,
+    /// The page or column was started by a manual break inside a paragraph: the next paragraph's
+    /// space before goes at the top of the page under `w:suppressSpBfAfterPgBrk`.
+    pub(crate) after_hard_break: bool,
     /// The next section starts on a new page: this section's closing mark, when empty, needs no
     /// room (Word leaves it on a full page rather than starting a page for it).
     pub(crate) next_starts_page: bool,
@@ -310,6 +313,7 @@ impl PageBuilder<'_> {
     }
     pub(crate) fn new_page(&mut self, first_block: usize, body_top: f32) {
         self.finish_page();
+        self.after_hard_break = false;
         self.beneath = self.sect_beneath;
         self.excl.clear();
         // Floats placed above their anchors further down this page are known from its start.
@@ -445,6 +449,7 @@ impl PageBuilder<'_> {
     }
     /// Move to the next column or page.
     pub(crate) fn advance(&mut self, block: usize, body_top: f32) {
+        self.after_hard_break = false;
         if self.col + 1 < self.cols.len() {
             self.max_y = self.max_y.max(self.y);
             self.col += 1;

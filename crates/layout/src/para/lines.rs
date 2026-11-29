@@ -22,6 +22,9 @@ struct Breaker<'e> {
     first_left: f32,
     default_tab: f32,
     hanging_at: Option<f32>,
+    /// Whether the tab after a list number may stop at the hanging indent
+    /// (`w:doNotUseIndentAsNumberingTabStop` says not).
+    label_hanging: bool,
     /// Where default tab stops are counted from (see [`next_tab`]).
     tab_origin: f32,
     /// Word 2013+ (compatibility mode 15) fits more text on a justified line by shrinking its
@@ -187,7 +190,9 @@ impl<'e> Breaker<'e> {
             base_right: (width - rp.indent_right).max(1.0),
             first_left: rp.indent_left + rp.indent_first,
             default_tab: settings.default_tab,
-            hanging_at: if rp.indent_first < 0.0 { Some(rp.indent_left) } else { None },
+            // `w:noTabHangInd`: no implicit stop at a hanging indent, for any tab.
+            hanging_at: if rp.indent_first < 0.0 && !settings.compat.no_tab_hanging_indent { Some(rp.indent_left) } else { None },
+            label_hanging: !settings.compat.no_indent_numbering_tab,
             tab_origin: if settings.odf.is_some_and(|o| o.tabs_from_indent) { rp.indent_left } else { 0.0 },
             shrink_spaces: rp.align == Align::Justify && settings.compat_mode >= deskwerk_docs_doc::COMPAT_MODE_CURRENT,
             expand_break: !settings.do_not_expand_shift_return,
@@ -302,7 +307,8 @@ impl<'e> Breaker<'e> {
             // no tab: the text starts there, as in Word (#4985), and not at the next stop.
             LevelSuffix::Tab if lab.width <= 0.01 && (end - self.rp.indent_left).abs() <= 0.01 => end,
             LevelSuffix::Tab => {
-                let t = next_tab(end, &self.rp.tabs, self.default_tab, self.hanging_at, self.tab_origin).pos;
+                let hanging = self.hanging_at.filter(|_| self.label_hanging);
+                let t = next_tab(end, &self.rp.tabs, self.default_tab, hanging, self.tab_origin).pos;
                 // The level's own tab stop after the number, when it comes first.
                 match self.level.and_then(|l| l.tab).filter(|p| p.is_finite() && *p > end + 0.01) {
                     Some(p) if p < t => p,

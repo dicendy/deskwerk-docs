@@ -202,6 +202,7 @@ fn new_page_builder<'p>(
         orig_bottom: 0.0,
         prev: None,
         after_break_mark: false,
+        after_hard_break: false,
         next_starts_page: false,
         restart_at: None,
         excl: Vec::new(),
@@ -339,11 +340,12 @@ fn continue_page(pb: &mut PageBuilder, sect: &SectionProps, block: usize) {
 /// the builder needs to know about the sections after it. Newspaper columns are balanced when the
 /// next section starts on the same page (a continuous break), as in Word. That page is laid out
 /// again from the start of the block that reaches it, with shorter columns.
-fn prepare_section_end(pb: &mut PageBuilder, sections: &[(usize, &SectionProps)], (si, web): (usize, bool)) -> bool {
+fn prepare_section_end(pb: &mut PageBuilder, sections: &[(usize, &SectionProps)], (si, web, no_balance): (usize, bool, bool)) -> bool {
     let next = sections.get(si + 1).map(|(_, s)| s.start);
     // An ODF section may ask for balanced columns at the end of the document too, or for none.
+    // A Word document with `w:noColumnBalance` never balances them.
     let follows = match pb.sect.balance_columns {
-        None => next == Some(SectionStart::Continuous),
+        None => next == Some(SectionStart::Continuous) && !no_balance,
         Some(true) => next.is_none() || next == Some(SectionStart::Continuous),
         Some(false) => false,
     };
@@ -562,7 +564,7 @@ pub(crate) fn layout_pass(
         prev_turn = turn;
         pb.foot_top = sec.tops.foot;
         let last = (*end).min(doc.body.len().saturating_sub(1));
-        let balance = prepare_section_end(&mut pb, sections, (si, mode.web));
+        let balance = prepare_section_end(&mut pb, sections, (si, mode.web, ctx.doc.settings.compat.no_column_balance));
         let (next, discarded) = place_section_blocks(&mut ctx, &mut pb, &outline, (block, last), (balance, sec.tops.body));
         (block, boxes_discarded) = (next, boxes_discarded + discarded);
         section_endnotes(&mut ctx, &mut pb, &mut endnotes, (sect, si, block));

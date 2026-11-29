@@ -9619,6 +9619,73 @@ fn an_odf_section_says_whether_its_columns_are_balanced() {
     assert_eq!((nl, nr), (10, 0));
 }
 
+/// `w:noColumnBalance`: Word fills each column to the bottom of the page, also before a
+/// continuous break.
+#[test]
+fn no_column_balance_leaves_columns_before_a_continuous_break_unbalanced() {
+    use deskwerk_docs_doc::section::SectionStart;
+    let mut d = two_column_section(SectionStart::Continuous, vec![]);
+    d.settings.compat.no_column_balance = true;
+    let (nl, _, nr, _, _) = column_bottoms(&lay(&d));
+    assert_eq!((nl, nr), (10, 0));
+    d.settings.compat.no_column_balance = false;
+    let (nl, _, _, _, _) = column_bottoms(&lay(&d));
+    assert!(nl == 5 || nl == 6, "{nl} left");
+}
+
+/// Balancing before a continuous break with a table or an inline picture among the section's
+/// text: both columns get text and end level, to a table row or the picture's line, and the
+/// next section starts below them on the same page.
+#[test]
+fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break() {
+    use deskwerk_docs_doc::section::{SectionProps, SectionStart};
+    for with_table in [true, false] {
+        let text: Vec<String> =
+            (0..8).map(|i| format!("Short paragraph {i}")).chain(["Last in the columns".to_string(), "After the break".to_string()]).collect();
+        let mut d = bundled_font_text(&text.join("\n"));
+        let mut s = SectionProps::default();
+        s.columns.count = 2;
+        d.para_mut(StoryRef::Body, &Path::top(8)).unwrap().section = Some(Box::new(s));
+        d.last_section.start = SectionStart::Continuous;
+        let (tolerance, after_idx) = if with_table {
+            d.insert_block(StoryRef::Body, &Path::top(4), deskwerk_docs_doc::Block::Table(Table::new(6, 2, 200.0))).unwrap();
+            (30.0, 10u32)
+        } else {
+            d.insert_object(&Pos::body(4, 0), picture(120.0, 60.0, Default::default()), &Default::default()).unwrap();
+            (70.0, 9u32)
+        };
+        let l = lay(&d);
+        let page = &l.pages[0];
+        let mid = page.body.x + page.body.w / 2.0;
+        let (mut left, mut right, mut after) = (0.0f32, 0.0f32, None);
+        let (mut n_left, mut n_right) = (0, 0);
+        for it in &page.items {
+            let (x, bottom) = match it {
+                Placed::Lines { story: StoryRef::Body, path, para, l0, l1, x, y, .. } if path.0.len() == 1 => {
+                    if path.0[0] == after_idx {
+                        after = Some(*y);
+                        continue;
+                    }
+                    (*x, item_bottom(*y, para, *l0, *l1).unwrap())
+                }
+                Placed::Cell { rect, story: StoryRef::Body, .. } => (rect.x, rect.bottom()),
+                _ => continue,
+            };
+            if x < mid {
+                (left, n_left) = (left.max(bottom), n_left + 1);
+            } else {
+                (right, n_right) = (right.max(bottom), n_right + 1);
+            }
+        }
+        let case = if with_table { "table" } else { "picture" };
+        assert!(n_left > 0 && n_right > 0, "{case}: {n_left} items left, {n_right} right");
+        assert!((left - right).abs() < tolerance, "{case}: columns end at {left} and {right}");
+        let after = after.unwrap_or_else(|| panic!("{case}: the next section starts on page 1"));
+        let bottom = left.max(right);
+        assert!(after >= bottom - 0.5 && after < bottom + 40.0, "{case}: next section at {after}, columns end at {bottom}");
+    }
+}
+
 /// The glyphs of each note reference mark in the body, by note id.
 fn note_marks(l: &DocLayout) -> HashMap<u32, Vec<u32>> {
     let mut marks = HashMap::new();
@@ -10830,6 +10897,134 @@ fn space_before_at_the_top_of_a_page_like_word() {
     d.body = vec![para(&format!("first{brk}"), 0.0, false), para("next", 0.0, false)];
     let l = lay(&d);
     assert!(l.caret(&Pos::body(0, "first".len() + brk.len_utf8())).is_some(), "caret after the break");
+}
+
+/// `w:splitPgBreakAndParaMark`: the mark after a page break that ends a paragraph goes to the
+/// next page as its first line; `w:suppressSpBfAfterPgBrk`: a paragraph starting with a page
+/// break loses its space before on the new page.
+#[test]
+fn compat_options_for_page_breaks() {
+    let para = |text: &str, before: f32| {
+        let mut p = deskwerk_docs_doc::Paragraph::with_text(text, Default::default());
+        p.props = ParaProps { space_before: Some(before), space_after: Some(0.0), ..Default::default() };
+        deskwerk_docs_doc::para_block(p)
+    };
+    let brk = deskwerk_docs_doc::para::PAGE_BREAK;
+    let probe = |blocks: Vec<std::sync::Arc<deskwerk_docs_doc::Block>>, compat: deskwerk_docs_doc::LegacyCompat, at: Pos| {
+        let mut d = bundled_font_text("");
+        d.settings.compat = compat;
+        d.body = blocks;
+        let c = lay(&d).caret(&at).unwrap();
+        (c.page, c.top)
+    };
+    let none = deskwerk_docs_doc::LegacyCompat::default();
+    let split = deskwerk_docs_doc::LegacyCompat { split_page_break_and_para_mark: true, ..Default::default() };
+    let ended = || vec![para(&format!("first{brk}"), 0.0), para("PROBE", 0.0)];
+    let (page, kept) = probe(ended(), none, Pos::body(1, 0));
+    let (split_page, moved) = probe(ended(), split, Pos::body(1, 0));
+    assert_eq!((page, split_page), (1, 1));
+    // The mark's own line comes first on the new page.
+    assert!(moved > kept + 5.0, "mark kept with the break: {kept}, moved on: {moved}");
+    let (mark_page, _) = probe(ended(), split, Pos::body(0, "first".len() + brk.len_utf8()));
+    assert_eq!(mark_page, 1, "the mark is on the new page");
+    let suppress = deskwerk_docs_doc::LegacyCompat { suppress_space_after_page_break: true, ..Default::default() };
+    let starts = || vec![para("first", 0.0), para(&format!("{brk}PROBE"), 24.0)];
+    let at = Pos::body(1, brk.len_utf8());
+    let (_, spaced) = probe(starts(), none, at.clone());
+    let (page, top) = probe(starts(), suppress, at);
+    assert_eq!(page, 1);
+    assert!((spaced - top - 24.0).abs() < 0.05, "space before kept: {spaced}, suppressed: {top}");
+}
+
+/// `w:noTabHangInd`: no implicit tab stop at a hanging indent; `w:doNotUseIndentAsNumberingTabStop`:
+/// none for the tab after a list number, other tabs keep it.
+#[test]
+fn compat_options_for_the_hanging_indent_tab_stop() {
+    let x_of_b = |compat: deskwerk_docs_doc::LegacyCompat| {
+        let mut d = bundled_font_text("a\tb");
+        d.settings.default_tab = 36.0;
+        d.settings.compat = compat;
+        d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 0), &|p| {
+            p.indent_left = Some(100.0);
+            p.indent_first = Some(-64.0);
+        })
+        .unwrap();
+        lay(&d).caret(&Pos::body(0, 2)).unwrap().x - 72.0
+    };
+    let none = deskwerk_docs_doc::LegacyCompat::default();
+    let no_hang = deskwerk_docs_doc::LegacyCompat { no_tab_hanging_indent: true, ..Default::default() };
+    let no_label = deskwerk_docs_doc::LegacyCompat { no_indent_numbering_tab: true, ..Default::default() };
+    // "a" starts at 36: the tab goes to the hanging indent (100), or the next default stop (72).
+    assert!((x_of_b(none) - 100.0).abs() < 0.5, "{}", x_of_b(none));
+    assert!((x_of_b(no_hang) - 72.0).abs() < 0.5, "{}", x_of_b(no_hang));
+    assert!((x_of_b(no_label) - 100.0).abs() < 0.5, "{}", x_of_b(no_label));
+    // In a list item the number's tab is the one that changes: the text after it starts at the
+    // hanging indent, or at a default stop past the number.
+    let label_end = |compat| {
+        let mut d = bundled_font_text("ab");
+        d.settings.default_tab = 36.0;
+        d.settings.compat = compat;
+        let id = std::sync::Arc::make_mut(&mut d.numbering).add_list(deskwerk_docs_doc::ListKind::Numbered);
+        d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 0), &|p| {
+            p.indent_left = Some(100.0);
+            p.indent_first = Some(-64.0);
+            p.numbering = Some(deskwerk_docs_doc::props::NumRef { num: id, level: 0 });
+        })
+        .unwrap();
+        lay(&d).caret(&Pos::body(0, 0)).unwrap().x - 72.0
+    };
+    assert!((label_end(none) - 100.0).abs() < 0.5, "{}", label_end(none));
+    let moved = label_end(no_label);
+    assert!((moved - 72.0).abs() < 0.5, "{moved}");
+    assert!((label_end(no_hang) - 72.0).abs() < 0.5, "{}", label_end(no_hang));
+}
+
+/// `w:spacingInWholePoints`: expanded spacing of 1.8 pt counts as 1 pt per character.
+#[test]
+fn compat_spacing_in_whole_points() {
+    let width = |whole: bool| {
+        let mut d = bundled_font_text("abcdefghij");
+        std::sync::Arc::make_mut(&mut d.styles).default_chr.spacing = Some(1.8);
+        d.settings.compat.spacing_in_whole_points = whole;
+        lay(&d).caret(&Pos::body(0, 10)).unwrap().x
+    };
+    let (exact, whole) = (width(false), width(true));
+    assert!((exact - whole - 8.0).abs() < 0.05, "{exact} vs {whole}");
+}
+
+/// `w:doNotBreakWrappedTables`: a floating table taller than the page stays whole on its page,
+/// moved up; otherwise it runs across pages like a table in the text.
+#[test]
+fn compat_floating_tables_that_are_never_broken() {
+    use deskwerk_docs_doc::para::Anchor;
+    use deskwerk_docs_doc::props::TableFloat;
+    let cells = |keep: bool| {
+        let mut d = bundled_font_text("Intro\nAfter");
+        d.settings.compat.no_break_floating_tables = keep;
+        let mut t = Table::new(60, 1, 200.0);
+        t.props.float = Some(TableFloat { h_rel: Anchor::Margin, v_rel: Anchor::Paragraph, ..Default::default() });
+        d.insert_block(StoryRef::Body, &Path::top(1), deskwerk_docs_doc::Block::Table(t)).unwrap();
+        let l = lay(&d);
+        let mut v = Vec::new();
+        for (pi, p) in l.pages.iter().enumerate() {
+            for it in &p.items {
+                if let Placed::Cell { rect, story: StoryRef::Body, .. } = it {
+                    v.push((pi, rect.y, rect.bottom()));
+                }
+            }
+        }
+        v
+    };
+    let broken = cells(false);
+    assert!(broken.iter().any(|c| c.0 > 0), "split over pages: {broken:?}");
+    let whole = cells(true);
+    assert_eq!(whole.len(), broken.len());
+    assert!(whole.iter().all(|c| c.0 == 0), "all on page 1: {whole:?}");
+    let top = whole.iter().map(|c| c.1).fold(f32::INFINITY, f32::min);
+    assert!(top >= -0.01, "inside the page: {top}");
+    // Taller than the text area: it reaches into a margin.
+    let bottom = whole.iter().map(|c| c.2).fold(0.0f32, f32::max);
+    assert!(bottom - top > 648.0, "{top}..{bottom}");
 }
 
 /// Word kerns a run only when Kerning for fonts (`w:kern`) is set and the font is at least that

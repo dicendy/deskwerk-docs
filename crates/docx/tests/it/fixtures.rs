@@ -4031,6 +4031,51 @@ fn do_not_expand_shift_return_is_read_and_kept() {
     assert_eq!(settings(""), (false, false));
 }
 
+/// The legacy layout options of `w:compat` the layout applies are read, kept on a round trip,
+/// and written in the schema's order by a document that didn't come from a file.
+#[test]
+fn legacy_compat_options_are_read_and_kept() {
+    use deskwerk_docs_doc::LegacyCompat;
+    let settings = |compat: &str| {
+        let s = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {W_NS}><w:compat>{compat}</w:compat></w:settings>"#);
+        let rels = [("rId9", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml")];
+        let d = deskwerk_docs_docx::read(&docx("<w:p/>", &rels, &[("word/settings.xml", &s)])).unwrap();
+        let again = deskwerk_docs_docx::read(&deskwerk_docs_docx::write(&d).unwrap()).unwrap();
+        (d.settings.compat, again.settings.compat)
+    };
+    let all = LegacyCompat {
+        no_column_balance: true,
+        split_page_break_and_para_mark: true,
+        no_tab_hanging_indent: true,
+        no_indent_numbering_tab: true,
+        no_break_floating_tables: true,
+        suppress_space_after_page_break: true,
+        spacing_in_whole_points: true,
+    };
+    let xml = "<w:noTabHangInd/><w:noColumnBalance/><w:spacingInWholePoints/><w:suppressSpBfAfterPgBrk/>\
+               <w:doNotBreakWrappedTables/><w:doNotUseIndentAsNumberingTabStop/><w:splitPgBreakAndParaMark/>";
+    assert_eq!(settings(xml), (all, all));
+    assert_eq!(settings(r#"<w:noColumnBalance w:val="0"/><w:splitPgBreakAndParaMark w:val="true"/>"#), {
+        let one = LegacyCompat { split_page_break_and_para_mark: true, ..Default::default() };
+        (one, one)
+    });
+    assert_eq!(settings(""), (LegacyCompat::default(), LegacyCompat::default()));
+    // Written from the model: every switch, before the compatibility mode, in CT_Compat's order.
+    let mut d = deskwerk_docs_doc::Document::from_text("x");
+    d.settings.compat = all;
+    let bytes = deskwerk_docs_docx::write(&d).unwrap();
+    assert_eq!(deskwerk_docs_docx::read(&bytes).unwrap().settings.compat, all);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("word/settings.xml").unwrap(), &mut xml).unwrap();
+    let order = ["w:noTabHangInd", "w:noColumnBalance", "w:spacingInWholePoints", "w:suppressSpBfAfterPgBrk", "w:doNotBreakWrappedTables"]
+        .into_iter()
+        .chain(["w:doNotUseIndentAsNumberingTabStop", "w:splitPgBreakAndParaMark", "w:compatSetting"])
+        .map(|n| xml.find(&format!("<{n}")).unwrap_or_else(|| panic!("{n} missing: {xml}")))
+        .collect::<Vec<_>>();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}: {xml}");
+}
+
 /// A right triangle (`rtTriangle`) has its right angle at the bottom left: a cover page's white
 /// corner cut-outs drawn as isosceles triangles pointed the wrong way.
 #[test]

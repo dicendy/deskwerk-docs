@@ -137,6 +137,9 @@ pub struct Settings {
     /// Keep contextual paragraph spacing inside legacy table cells (`allowSpaceOfSameStyleInTable`).
     /// Word ignores the layout override in compatibility mode 15, but the flag still round-trips.
     pub allow_space_of_same_style_in_table: bool,
+    /// Other legacy layout options of `w:compat` the layout applies.
+    #[serde(default, skip_serializing_if = "LegacyCompat::is_empty")]
+    pub compat: LegacyCompat,
     /// Drawing grid spacing in points, across and down (View › Gridlines); ECMA-376's default is 1/8 inch.
     pub grid_h: f32,
     pub grid_v: f32,
@@ -170,6 +173,41 @@ pub struct Settings {
     /// it is laid out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odf: Option<OdfLayout>,
+}
+
+/// Legacy layout options of Word's `w:compat` (ECMA-376 Part 4 §9.7.3, Part 1 §17.15.3) the layout
+/// applies: each, set, makes the page break as an older Word (or WordPerfect) did. A document made
+/// here sets none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LegacyCompat {
+    /// `w:noColumnBalance`: newspaper columns are never balanced, not even before a continuous
+    /// section break; each column is filled to the bottom of the page.
+    pub no_column_balance: bool,
+    /// `w:splitPgBreakAndParaMark`: a page break that ends its paragraph ends the page at once,
+    /// the paragraph mark going to the first line of the next page (by default it stays with the
+    /// break).
+    pub split_page_break_and_para_mark: bool,
+    /// `w:noTabHangInd`: a hanging indent is not a tab stop, for text or for a list number.
+    pub no_tab_hanging_indent: bool,
+    /// `w:doNotUseIndentAsNumberingTabStop`: the tab after a list number ignores the hanging
+    /// indent and goes to the next tab stop (text tabs still stop there).
+    pub no_indent_numbering_tab: bool,
+    /// `w:doNotBreakWrappedTables`: a floating table is never split across pages; one taller than
+    /// the page's text is moved up to fit on its page, running into the margins.
+    pub no_break_floating_tables: bool,
+    /// `w:suppressSpBfAfterPgBrk`: no space before a paragraph at the top of a page or column
+    /// after a manual page or column break.
+    pub suppress_space_after_page_break: bool,
+    /// `w:spacingInWholePoints`: character spacing (expanded or condensed) only in whole points,
+    /// rounded towards none.
+    pub spacing_in_whole_points: bool,
+}
+
+impl LegacyCompat {
+    pub fn is_empty(&self) -> bool {
+        *self == LegacyCompat::default()
+    }
 }
 
 /// A document opened from ODF, for the layout: rules of the standard that differ from Word's (a
@@ -319,6 +357,7 @@ impl Default for Settings {
             sum_paragraph_spacing: false,
             do_not_expand_shift_return: false,
             allow_space_of_same_style_in_table: false,
+            compat: LegacyCompat::default(),
             grid_h: DEFAULT_GRID,
             grid_v: DEFAULT_GRID,
             math: None,

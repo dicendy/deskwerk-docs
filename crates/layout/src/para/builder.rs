@@ -410,6 +410,9 @@ impl<'a> Builder<'a> {
                 bounds.retain(|b| map_starts.binary_search(b).is_ok());
             }
             let seg_c0 = self.clusters.len();
+            // `w:spacingInWholePoints`: expanded or condensed spacing counts whole points only
+            // (the fraction dropped, toward zero).
+            let spacing = if self.env.doc.settings.compat.spacing_in_whole_points { rc.spacing.trunc() } else { rc.spacing };
             let mut gi = 0usize;
             for (bi, &gs) in bounds.iter().enumerate() {
                 let ge = bounds.get(bi + 1).copied().unwrap_or(shape_text.len());
@@ -433,7 +436,7 @@ impl<'a> Builder<'a> {
                 } else {
                     ClKind::Text
                 });
-                let adv = if kind == ClKind::Marker { 0.0 } else { adv + rc.spacing };
+                let adv = if kind == ClKind::Marker { 0.0 } else { adv + spacing };
                 // Clusters index the document text, never the displayed text.
                 let (cs, ce) = if substituted { remap_range(&map_starts, &orig_of, sub.len(), gs, ge) } else { (gs, ge) };
                 self.clusters.push(Cluster {
@@ -451,7 +454,7 @@ impl<'a> Builder<'a> {
                 });
             }
             if matches!(dir, Dir::Para) {
-                self.split_ligature_advances(seg_c0, rc.spacing, key.rtl);
+                self.split_ligature_advances(seg_c0, spacing, key.rtl);
             }
         }
     }

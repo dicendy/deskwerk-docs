@@ -138,15 +138,22 @@ fn write_note_settings(
 
 fn write_compatibility_settings(w: &mut W, doc: &Document) {
     w.open("w:compat", &[]);
-    // CT_Compat: the older switches come before the `w:compatSetting`s.
-    if doc.settings.do_not_expand_shift_return {
-        w.empty("w:doNotExpandShiftReturn", &[]);
-    }
-    if doc.settings.sum_paragraph_spacing {
-        w.empty("w:doNotUseHTMLParagraphAutoSpacing", &[]);
-    }
-    if doc.settings.allow_space_of_same_style_in_table {
-        w.empty("w:allowSpaceOfSameStyleInTable", &[]);
+    // CT_Compat: the older switches, in the schema's order, come before the `w:compatSetting`s.
+    let (s, c) = (&doc.settings, &doc.settings.compat);
+    let switches = [
+        ("w:noTabHangInd", c.no_tab_hanging_indent),
+        ("w:noColumnBalance", c.no_column_balance),
+        ("w:doNotExpandShiftReturn", s.do_not_expand_shift_return),
+        ("w:spacingInWholePoints", c.spacing_in_whole_points),
+        ("w:suppressSpBfAfterPgBrk", c.suppress_space_after_page_break),
+        ("w:doNotUseHTMLParagraphAutoSpacing", s.sum_paragraph_spacing),
+        ("w:doNotBreakWrappedTables", c.no_break_floating_tables),
+        ("w:doNotUseIndentAsNumberingTabStop", c.no_indent_numbering_tab),
+        ("w:allowSpaceOfSameStyleInTable", s.allow_space_of_same_style_in_table),
+        ("w:splitPgBreakAndParaMark", c.split_page_break_and_para_mark),
+    ];
+    for (name, _) in switches.iter().filter(|(_, on)| *on) {
+        w.empty(name, &[]);
     }
     let mode = doc.settings.compat_mode.clamp(11, 15).to_string();
     w.empty("w:compatSetting", &[("w:name", "compatibilityMode"), ("w:uri", "http://schemas.microsoft.com/office/word"), ("w:val", &mode)]);
