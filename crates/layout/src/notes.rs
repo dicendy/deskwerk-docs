@@ -292,30 +292,17 @@ impl NoteBox {
 pub(crate) const MAX_NOTE_PASSES: usize = 3;
 
 /// Place endnotes `ids` below the text so far: a separator (the document's own, else a short
-/// line), then each note, moving to the next column or page when one doesn't fit.
+/// line), then each note, moving to the next column or page when one doesn't fit. A note that
+/// continues there gets the continuation notice below its first part and the continuation
+/// separator (the document's own, else a line across the column) above the rest, as Word draws
+/// them for footnotes.
 pub(crate) fn place_endnotes(ctx: &mut Ctx, pb: &mut PageBuilder, ids: Vec<u32>, block: usize) {
     if ids.is_empty() || pb.web {
         return;
     }
-    // The document's own endnote separator, else a short line.
-    let width = pb.col_w();
-    if let Some((items, h)) = ctx.doc.endnote_separators.separator.as_ref().map(|b| sep_box(ctx, b, width)) {
-        let (x, y) = (pb.col_x(), pb.y);
-        if let Some(pg) = pb.page() {
-            pg.items.extend(items.into_iter().map(|mut it| {
-                it.translate(x, y);
-                it
-            }));
-        }
-        pb.y += h;
-    } else {
-        pb.y += 12.0;
-        let (x, ry) = (pb.col_x(), pb.y);
-        if let Some(pg) = pb.page() {
-            pg.items.push(Placed::Rule { x0: x, y0: ry, x1: x + NOTE_SEP_W, y1: ry, border: Border::single(0.5) });
-        }
-        pb.y += 8.0;
-    }
+    let doc = ctx.doc;
+    let seps = NoteSeps::new(ctx, &doc.endnote_separators, pb.col_w());
+    endnote_separator(pb, &seps, false);
     let mut added = 0usize;
     for id in ids {
         let Some(part) = ctx.doc.parts.get(&id) else { continue };
@@ -330,6 +317,8 @@ pub(crate) fn place_endnotes(ctx: &mut Ctx, pb: &mut PageBuilder, ids: Vec<u32>,
             let cut = if note.h <= room + 0.01 || added >= MAX_NOTE_PAGES {
                 None
             } else {
+                // The notice goes below the part left here.
+                let room = room - seps.notice_h();
                 let cuts = note.cuts();
                 match cuts.iter().rev().find(|&&c| c <= room + 0.01).or(cuts.first().filter(|_| pb.at_top())) {
                     Some(&c) => Some(c),
@@ -357,9 +346,53 @@ pub(crate) fn place_endnotes(ctx: &mut Ctx, pb: &mut PageBuilder, ids: Vec<u32>,
             }
             pb.y += head.h;
             let Some(rest) = rest else { break };
+            if let Some((items, _)) = &seps.notice {
+                let (x, y) = (pb.col_x(), pb.y);
+                if let Some(pg) = pb.page() {
+                    pg.items.extend(items.iter().cloned().map(|mut it| {
+                        it.translate(x, y);
+                        it
+                    }));
+                }
+            }
             note = rest;
             pb.advance(block, pb.top);
+            endnote_separator(pb, &seps, true);
             added += 1;
+        }
+    }
+}
+
+/// Draw the endnote separator at the current position and move below it (`cont`: the
+/// continuation separator, above endnotes continued from the column or page before).
+fn endnote_separator(pb: &mut PageBuilder, seps: &NoteSeps, cont: bool) {
+    let (x, y) = (pb.col_x(), pb.y);
+    match if cont { &seps.cont } else { &seps.sep } {
+        Some((items, h)) => {
+            if let Some(pg) = pb.page() {
+                pg.items.extend(items.iter().cloned().map(|mut it| {
+                    it.translate(x, y);
+                    it
+                }));
+            }
+            pb.y += h;
+        }
+        // Like the footnotes' default continuation separator: a line across the column, half way
+        // down `NOTE_SEP`.
+        None if cont => {
+            let (len, ry) = (pb.col_w(), y + NOTE_SEP / 2.0);
+            if let Some(pg) = pb.page() {
+                pg.items.push(Placed::Rule { x0: x, y0: ry, x1: x + len, y1: ry, border: Border::single(0.5) });
+            }
+            pb.y += NOTE_SEP;
+        }
+        None => {
+            pb.y += 12.0;
+            let ry = pb.y;
+            if let Some(pg) = pb.page() {
+                pg.items.push(Placed::Rule { x0: x, y0: ry, x1: x + NOTE_SEP_W, y1: ry, border: Border::single(0.5) });
+            }
+            pb.y += 8.0;
         }
     }
 }

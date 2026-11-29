@@ -702,3 +702,70 @@ fn table_cell_page_field_uses_the_section_number_format() {
         .collect();
     assert_eq!(shown, "one");
 }
+
+/// An endnote continued on the next page: the continuation separator (by default a line across
+/// the column, as for footnotes) above its rest, and the document's continuation notice below
+/// its first part.
+#[test]
+fn continued_endnotes_get_the_continuation_separator_and_notice() {
+    let build = || {
+        let mut d = Document::from_text("Body");
+        let id = d.add_part(PartKind::Endnote, paras("Endnote paragraph", 80));
+        d.insert_object(&Pos::body(0, 4), InlineObject::NoteRef { kind: NoteKind::Endnote, id, custom: String::new() }, &Default::default()).unwrap();
+        (d, id)
+    };
+    let note_pages = |l: &DocLayout, id: u32| -> Vec<usize> {
+        (0..l.pages.len()).filter(|&pi| extent(&l.pages[pi].items, StoryRef::Part(id)).is_some()).collect()
+    };
+    // The defaults: a short line above the endnotes, a long one above their continuation.
+    let (d, id) = build();
+    let l = lay(&d);
+    let pages = note_pages(&l, id);
+    assert!(pages.len() >= 2 && pages[0] == 0, "{pages:?}");
+    assert_eq!(super::rules_below(&l, 0, 0.0), vec![144.0]);
+    for &pi in &pages[1..] {
+        assert_eq!(super::rules_below(&l, pi, 0.0), vec![468.0], "page {pi}");
+        let (top, _) = extent(&l.pages[pi].items, StoryRef::Part(id)).unwrap();
+        assert!(top >= l.pages[pi].body.y + crate::notes::NOTE_SEP - 0.01, "page {pi}: the note starts below the separator, at {top}");
+    }
+    // The document's own separators and notice.
+    let (mut d, id) = build();
+    let sep = |cont: bool| {
+        let mut p = Paragraph::new();
+        p.props.space_after = Some(0.0);
+        p.insert_object(0, InlineObject::note_separator(cont), &Default::default()).unwrap();
+        Some(vec![para_block(p)])
+    };
+    let mut notice = Paragraph::with_text("(continued)", Default::default());
+    notice.props.space_after = Some(0.0);
+    d.endnote_separators = deskwerk_docs_doc::NoteSeparators {
+        separator: sep(false),
+        continuation_separator: sep(true),
+        continuation_notice: Some(vec![para_block(notice)]),
+    };
+    let l = lay(&d);
+    let pages = note_pages(&l, id);
+    assert!(pages.len() >= 2, "{pages:?}");
+    let decor = |pi: usize| -> Vec<(f32, f32)> {
+        l.pages[pi]
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                Placed::Lines { story, y, para, l0, l1, .. } if *story == crate::notes::DECOR_STORY => Some((*y, item_bottom(*y, para, *l0, *l1)?)),
+                _ => None,
+            })
+            .collect()
+    };
+    // Page 1: the separator, then the notice right under the endnote's first part, inside the page.
+    let d0 = decor(0);
+    assert_eq!(d0.len(), 2, "{d0:?}");
+    let (_, note_bottom) = extent(&l.pages[0].items, StoryRef::Part(id)).unwrap();
+    assert!((d0[1].0 - note_bottom).abs() < 0.01, "notice at {:?}, note ends at {note_bottom}", d0[1]);
+    assert!(d0[1].1 <= l.pages[0].body.bottom() + 0.01, "{:?}", d0[1]);
+    // The last page: only the continuation separator, above the rest of the note.
+    let last = *pages.last().unwrap();
+    let dl = decor(last);
+    assert_eq!(dl.len(), 1, "{dl:?}");
+    let (top, _) = extent(&l.pages[last].items, StoryRef::Part(id)).unwrap();
+    assert!(dl[0].1 <= top + 0.01, "separator {:?} above the note at {top}", dl[0]);
+}
