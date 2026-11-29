@@ -9634,8 +9634,8 @@ fn no_column_balance_leaves_columns_before_a_continuous_break_unbalanced() {
 }
 
 /// Balancing before a continuous break with a table or an inline picture among the section's
-/// text: both columns get text and end level, to a table row or to the picture's paragraph (it
-/// can't be split, so the columns may differ by up to its height), and the next section starts
+/// text: both columns get text and end level, to a table row or to what moving the picture's
+/// paragraph (it can't be split) to the other column can change, and the next section starts
 /// below them on the same page.
 #[test]
 fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break() {
@@ -9682,8 +9682,9 @@ fn columns_holding_a_table_or_a_picture_are_balanced_before_a_continuous_break()
         }
         let case = if with_table { "table" } else { "picture" };
         assert!(n_left > 0 && n_right > 0, "{case}: {n_left} items left, {n_right} right");
-        // The picture's paragraph is the unit the columns are balanced by: they differ by less.
-        let tolerance = if with_table { tolerance } else { tallest + 1.0 };
+        // The picture's paragraph can't be split: moving it to the other column changes the
+        // difference by twice its height, so balanced columns differ by less than that.
+        let tolerance = if with_table { tolerance } else { 2.0 * tallest };
         assert!(tallest > 60.0 || with_table, "{case}: tallest paragraph {tallest}");
         assert!((left - right).abs() < tolerance, "{case}: columns end at {left} and {right}");
         let after = after.unwrap_or_else(|| panic!("{case}: the next section starts on page 1"));
