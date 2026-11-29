@@ -21,6 +21,7 @@ pub mod connector;
 pub mod control;
 pub mod edit;
 pub mod effects;
+pub mod embedded;
 pub mod encoding;
 pub mod eq;
 pub mod fields;

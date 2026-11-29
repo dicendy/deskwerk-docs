@@ -165,13 +165,13 @@ impl Reader<'_> {
         Some(rel.target.trim().to_string()).filter(|u| !u.is_empty())
     }
 
-    /// Native ink or an Office 2016 chart kept with its fallback (`mc:AlternateContent`), and the
-    /// [`Self::drawing_link`] of the choice it was read from, else of its fallback: another
-    /// choice's link is not this object's.
+    /// Native ink, a chart or a SmartArt diagram kept with its fallback (`mc:AlternateContent`),
+    /// and the [`Self::drawing_link`] of the choice it was read from, else of its fallback:
+    /// another choice's link is not this object's.
     pub(super) fn read_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<(InlineObject, Option<String>)> {
         let (object, choice) = match self.read_ink_alternate(sc, ac, rels) {
             Some(o) => (o, children_of_choice(ac).filter(|e| e.name == "mc:Choice")),
-            None => (self.read_chartex_alternate(sc, ac, rels)?, chartex_choice(ac)),
+            None => (self.read_graphic_alternate(sc, ac, rels)?, graphic_choice(ac)),
         };
         let link =
             [choice, ac.child("mc:Fallback")].into_iter().flatten().filter_map(|e| e.child("w:drawing")).find_map(|d| Self::drawing_link(d, rels));
@@ -206,25 +206,58 @@ impl Reader<'_> {
         Some(object)
     }
 
-    /// An Office 2016 chart (`cx:chart`: waterfall, sunburst, box & whisker…) drawn from its
-    /// fallback picture, keeping both branches so saving writes the chart back rather than only
-    /// the picture. `None` (read the fallback alone) when it can't be kept whole.
-    fn read_chartex_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<InlineObject> {
-        let choice = chartex_choice(ac)?;
+    /// A chart or SmartArt diagram in an `mc:Choice`, kept with its fallback picture so saving
+    /// writes both branches back rather than only the picture (a choice whose requirement the
+    /// reader doesn't know would otherwise give way to its fallback, flattening the chart).
+    ///
+    /// An Office 2016 chart (`cx:chart`: waterfall, sunburst, box & whisker…) is drawn from its
+    /// fallback picture; `None` (read the fallback alone) when it can't be kept whole. A chart or
+    /// diagram is drawn from its own data; when its requirement can't be written back, or the
+    /// whole can't be kept, it is kept alone: the chart is the content, the picture a stand-in.
+    fn read_graphic_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<InlineObject> {
+        let choice = graphic_choice(ac)?;
+        let drawing = choice.child("w:drawing")?;
+        let gd = drawing.find("a:graphicData")?;
         // A requirement in a namespace we can't name couldn't be written back.
         let requires = choice.attr("Requires").unwrap_or("");
-        if requires.split_whitespace().next().is_none() || requires.split_whitespace().any(|p| p == "?") {
-            return None;
-        }
-        let fallback = ac.child("mc:Fallback")?;
-        let kept = El { name: "mc:AlternateContent".into(), attrs: Vec::new(), kids: vec![Node::El(choice.clone()), Node::El(fallback.clone())] };
-        let source = self.keep_embedded(&kept, rels, &[])?;
-        let Some(InlineObject::Image { media, w, h, alt, float, .. }) = self.read_drawing(sc, fallback.child("w:drawing")?, rels) else {
-            return None;
+        let writable = requires.split_whitespace().next().is_some()
+            && requires.split_whitespace().all(|p| crate::xml::NAMESPACES.iter().any(|(known, _)| *known == p));
+        let fallback = ac.child("mc:Fallback");
+        let kept = |fallback: &El| El {
+            name: "mc:AlternateContent".into(),
+            attrs: Vec::new(),
+            kids: vec![Node::El(choice.clone()), Node::El(fallback.clone())],
         };
-        let items = vec![GraphicItem::Image { rect: [0.0, 0.0, w, h], media }];
-        let graphic = Arc::new(Graphic { kind: GraphicKind::Chart, items, w, h, source: Some(source), ..Default::default() });
-        Some(InlineObject::Graphic { w, h, alt, float, graphic })
+        if gd.attr("uri") == Some(CHARTEX_URI) {
+            if !writable {
+                return None;
+            }
+            let fallback = fallback?;
+            let source = self.keep_embedded(&kept(fallback), rels, &[])?;
+            let Some(InlineObject::Image { media, w, h, alt, float, .. }) = self.read_drawing(sc, fallback.child("w:drawing")?, rels) else {
+                return None;
+            };
+            let items = vec![GraphicItem::Image { rect: [0.0, 0.0, w, h], media }];
+            let graphic = Arc::new(Graphic { kind: GraphicKind::Chart, items, w, h, source: Some(source), ..Default::default() });
+            return Some(InlineObject::Graphic { w, h, alt, float, graphic });
+        }
+        let mut object = self.read_drawing(sc, drawing, rels)?;
+        if let InlineObject::Graphic { graphic, .. } = &mut object
+            && graphic.chart.is_none()
+            && graphic.smart_art.is_none()
+            && writable
+            && let Some(fallback) = fallback
+        {
+            let extra: Vec<String> = match graphic.kind {
+                GraphicKind::Diagram => self.diagram_drawing_rel(gd, rels).into_iter().collect(),
+                GraphicKind::Chart | GraphicKind::Ink => Vec::new(),
+            };
+            // A malformed or over-budget fallback must not discard the chart itself.
+            if let Some(whole) = self.keep_embedded(&kept(fallback), rels, &extra) {
+                Arc::make_mut(graphic).source = Some(whole);
+            }
+        }
+        Some(object)
     }
 
     /// A group or canvas member that is native ink (`content`, a `w14:contentPart`, inside
@@ -426,6 +459,9 @@ impl Reader<'_> {
                 "w14:contentPart" if ink.is_some() => Some(e),
                 // A group inside a canvas is a whole `wpg:wgp`.
                 "wpg:grpSp" | "wpg:wgp" => e.child("wpg:grpSpPr"),
+                // A chart or SmartArt diagram (`wpg:graphicFrame`; `wpc:graphicFrame` in a canvas):
+                // its `wpg:xfrm` is its frame.
+                "wpg:graphicFrame" | "wpc:graphicFrame" => Some(e),
                 _ => continue,
             };
             let x = group_xfrm(sppr);
@@ -453,6 +489,7 @@ impl Reader<'_> {
             let nv = match e.name.as_str() {
                 "pic:pic" => e.find("pic:cNvPr"),
                 "w14:contentPart" => e.child("w14:nvContentPartPr").and_then(|p| p.child("w14:cNvPr")),
+                "wpg:graphicFrame" | "wpc:graphicFrame" => e.els().find(|c| c.local() == "cNvPr"),
                 _ => e.child("wps:cNvPr"),
             };
             let (alt, meta) = nv_alt(nv);
@@ -466,6 +503,8 @@ impl Reader<'_> {
                 Some(InlineObject::Graphic { w, h, alt: alt.clone(), float, graphic })
             } else if e.name == "pic:pic" {
                 self.read_pic(e, rels, w, h, alt.clone(), float)
+            } else if e.name.ends_with(":graphicFrame") {
+                self.member_graphic(e, rels, w, h, alt.clone(), float)
             } else {
                 let mut o = self.read_wsp(sc, e, rels, w, h, float);
                 self.set_shape_id(&mut o, e.child("wps:cNvPr").and_then(|p| p.attr("id")));
@@ -479,6 +518,30 @@ impl Reader<'_> {
                 out.push(deskwerk_docs_doc::para::GroupChild { x: fit(x0 + ox * sx, -max), y: fit(y0 + oy * sy, -max), obj });
             }
         }
+    }
+
+    /// A group or canvas member's graphic frame holding a chart or SmartArt diagram, `w` × `h`
+    /// points: drawn and kept as a drawing-level one is (its `a:graphic` is what is kept), so
+    /// saving writes it back in its group and ungrouping it leaves an ordinary chart. `None` for
+    /// a frame holding anything else.
+    fn member_graphic(&mut self, frame: &El, rels: &Rels, w: f32, h: f32, alt: String, float: Float) -> Option<InlineObject> {
+        let g = frame.child("a:graphic")?;
+        let gd = g.child("a:graphicData")?;
+        let uri = gd.attr("uri").unwrap_or("");
+        let kind = if uri.ends_with("/chart") {
+            GraphicKind::Chart
+        } else if uri.ends_with("/diagram") {
+            GraphicKind::Diagram
+        } else {
+            return None;
+        };
+        let extra: Vec<String> = match kind {
+            GraphicKind::Diagram => self.diagram_drawing_rel(gd, rels).into_iter().collect(),
+            GraphicKind::Chart | GraphicKind::Ink => Vec::new(),
+        };
+        let source = self.keep_embedded(g, rels, &extra);
+        let graphic = self.graphic(kind, gd, rels, w, h, source);
+        Some(InlineObject::Graphic { w, h, alt, float, graphic })
     }
 
     /// Build a shape from `wps:wsp`, using frame dimensions `w` and `h` in points and the caller's
@@ -635,9 +698,11 @@ impl Reader<'_> {
     }
 }
 
-/// The `mc:Choice` holding an Office 2016 chart (`cx:chart`) in an `mc:AlternateContent`.
-fn chartex_choice(ac: &El) -> Option<&El> {
-    ac.children("mc:Choice").find(|c| c.child("w:drawing").and_then(|d| d.find("a:graphicData")).and_then(|g| g.attr("uri")) == Some(CHARTEX_URI))
+/// The `mc:Choice` holding a chart (an Office 2016 `cx:chart` too) or a SmartArt diagram in an
+/// `mc:AlternateContent`.
+fn graphic_choice(ac: &El) -> Option<&El> {
+    let graphic = |uri: &str| uri == CHARTEX_URI || uri.ends_with("/chart") || uri.ends_with("/diagram");
+    ac.children("mc:Choice").find(|c| c.child("w:drawing").and_then(|d| d.find("a:graphicData")).and_then(|g| g.attr("uri")).is_some_and(graphic))
 }
 
 /// The alternative text of a `wp:docPr`, `pic:cNvPr` or `wps:cNvPr` (ECMA-376
@@ -835,8 +900,8 @@ fn xfrm_spin(sppr: Option<&El>) -> deskwerk_docs_geom::Spin {
 
 /// The `a:xfrm` in shape properties `sppr` (zeros when missing).
 fn group_xfrm(sppr: Option<&El>) -> Xfrm {
-    // A content part (native ink) has its own `w14:xfrm`.
-    let x = sppr.and_then(|s| s.child("a:xfrm").or_else(|| s.child("w14:xfrm")));
+    // A content part (native ink) has its own `w14:xfrm`; so has a graphic frame (`wpg:xfrm`).
+    let x = sppr.and_then(|s| s.child("a:xfrm").or_else(|| s.child("w14:xfrm")).or_else(|| s.child("wpg:xfrm")).or_else(|| s.child("wpc:xfrm")));
     let pair = |name: &str, a: &str, b: &str, lim: f32| {
         let e = x.and_then(|x| x.child(name))?;
         let v = |n: &str| e.attr(n).and_then(|v| measure(v, 12_700.0)).map(|v| v.clamp(-lim, lim)).unwrap_or(0.0);

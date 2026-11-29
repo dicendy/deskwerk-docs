@@ -232,7 +232,9 @@ fn copy(s: &mut Session, segs: &[(Pos, Pos)]) -> CmdResult {
         blocks.push(Block::Para(para));
     }
     s.clipboard_text = rows.join("\n");
-    s.clipboard = Some(Fragment { blocks, parts });
+    // Charts and objects kept from a file bring the parts they need (one manifest for all rows).
+    let embedded = s.doc.embedded_parts_of(blocks.iter().chain(parts.values().flat_map(|p: &deskwerk_docs_doc::Part| p.blocks.iter().map(|b| &**b))));
+    s.clipboard = Some(Fragment { blocks, parts, embedded });
     Ok(super::edit::copy_result(s))
 }
 

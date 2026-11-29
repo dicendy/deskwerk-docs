@@ -11,6 +11,7 @@ use std::sync::Arc;
 use crate::{Session, cmd};
 
 mod bidi;
+mod charts;
 mod documents;
 mod find_apostrophes;
 mod font_sizes;

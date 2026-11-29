@@ -270,9 +270,30 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     if encrypted {
         s.password = password.map(crate::io::Password::new);
     }
-    Ok(
-        json!({"path": path, "paragraphs": s.doc.paragraph_count(), "words": s.doc.word_count(), "encrypted": encrypted, "alreadyOpen": false, "id": s.document_id()}),
-    )
+    // A chart or diagram whose parts are gone is shown but can't be saved: say so now rather
+    // than lose it silently on the next save.
+    let unkept = unkept_objects(path, &s.doc);
+    if unkept > 0 {
+        s.status = UNKEPT_OBJECTS.into();
+    }
+    Ok(json!({
+        "path": path, "paragraphs": s.doc.paragraph_count(), "words": s.doc.word_count(), "encrypted": encrypted, "alreadyOpen": false,
+        "id": s.document_id(), "unkept": unkept,
+    }))
+}
+
+/// What `file.open` says (status bar) when a Word file has charts or diagrams it can't save.
+pub(crate) const UNKEPT_OBJECTS: &str =
+    "Some charts or diagrams in this file are missing parts Word needs, so they can't be saved: saving in Word format leaves them out.";
+
+/// The charts and diagrams of `doc`, read from the Word file at `path`, that a save can't write
+/// back ([`Document::unkept_graphics`]); 0 for other formats, whose objects aren't Word markup.
+fn unkept_objects(path: &str, doc: &Document) -> usize {
+    let ext = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).unwrap_or("").to_ascii_lowercase();
+    if deskwerk_docs_docx::Flavor::from_ext(&ext).is_none() {
+        return 0;
+    }
+    doc.unkept_graphics()
 }
 
 /// The document the file at `path` holds (or its bytes, base64 in `data`, with `path` only

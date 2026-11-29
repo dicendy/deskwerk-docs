@@ -8,9 +8,9 @@ use deskwerk_docs_doc::para::{Anchor, FloatAlign, NoteKind, ShapeKind, Wrap};
 use deskwerk_docs_doc::props::{Align, Border, BorderStyle, Rgb, TextColor, Underline, VMerge};
 use deskwerk_docs_doc::{Block, Document, InlineObject, Paragraph, RevisionKind};
 
-const W_NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office""#;
+pub(crate) const W_NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office""#;
 
-const ROOT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+pub(crate) const ROOT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
 
 pub fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -1663,7 +1663,7 @@ fn chart_docx() -> Vec<u8> {
 }
 
 /// The entries of a zip, by name.
-fn unzip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+pub(crate) fn unzip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     use std::io::Read;
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let mut out = std::collections::BTreeMap::new();
@@ -1676,12 +1676,12 @@ fn unzip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn text(files: &std::collections::BTreeMap<String, Vec<u8>>, name: &str) -> String {
+pub(crate) fn text(files: &std::collections::BTreeMap<String, Vec<u8>>, name: &str) -> String {
     String::from_utf8(files.get(name).unwrap_or_else(|| panic!("no {name} in {:?}", files.keys())).clone()).unwrap()
 }
 
 /// Values of attribute `attr` on the elements named `el` (in written order).
-fn attr_values(xml: &str, el: &str, attr: &str) -> Vec<String> {
+pub(crate) fn attr_values(xml: &str, el: &str, attr: &str) -> Vec<String> {
     let start = |s: &str| format!(" {}", s.split('>').next().unwrap_or(""));
     xml.split(&format!("<{el} "))
         .skip(1)
@@ -1690,14 +1690,14 @@ fn attr_values(xml: &str, el: &str, attr: &str) -> Vec<String> {
 }
 
 /// (type, target) of relationship `id` in a relationships part.
-fn rel(rels: &str, id: &str) -> (String, String) {
+pub(crate) fn rel(rels: &str, id: &str) -> (String, String) {
     let r = rels.split("<Relationship ").find(|r| r.contains(&format!("Id=\"{id}\""))).unwrap_or_else(|| panic!("no {id} in {rels}"));
     let get = |a: &str| r.split(&format!("{a}=\"")).nth(1).unwrap().split('"').next().unwrap().to_string();
     (get("Type"), get("Target"))
 }
 
 /// Package part a relationship target of `from_dir` names.
-fn part_at(from_dir: &str, target: &str) -> String {
+pub(crate) fn part_at(from_dir: &str, target: &str) -> String {
     let mut parts: Vec<&str> = from_dir.split('/').filter(|s| !s.is_empty()).collect();
     for seg in target.split('/') {
         match seg {

@@ -20,6 +20,11 @@ pub struct Fragment {
     /// gives each box a new story made from these.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parts: BTreeMap<u32, Part>,
+    /// The package parts its objects kept from a file (charts, SmartArt, OLE objects, ink) need,
+    /// with their manifest: pasting it into another document brings them along (see
+    /// [`crate::embedded`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "crate::byte_store")]
+    pub embedded: BTreeMap<String, Arc<Vec<u8>>>,
 }
 
 impl Fragment {
@@ -973,8 +978,14 @@ impl Document {
         let mut blocks = self.copy_blocks(a, b);
         // Half a content control (one marker without the other) isn't copied.
         crate::control::balance_blocks(&mut blocks);
+        self.fragment_with_parts(blocks)
+    }
+
+    /// `blocks` with copies of the text boxes in them and the kept parts their objects need.
+    fn fragment_with_parts(&self, blocks: Vec<Block>) -> Fragment {
         let parts = self.text_box_parts(&blocks);
-        Fragment { blocks, parts }
+        let embedded = self.embedded_parts_of(blocks.iter().chain(parts.values().flat_map(|p| p.blocks.iter().map(|b| &**b))));
+        Fragment { blocks, parts, embedded }
     }
 
     /// A copy of the block at `path` (a whole table, say) as a fragment, with its text boxes.
@@ -995,8 +1006,7 @@ impl Document {
     /// `blocks` as a fragment: half content controls dropped, text boxes copied along.
     fn fragment_of(&self, mut blocks: Vec<Block>) -> Fragment {
         crate::control::balance_blocks(&mut blocks);
-        let parts = self.text_box_parts(&blocks);
-        Fragment { blocks, parts }
+        self.fragment_with_parts(blocks)
     }
 
     /// The table whose whole text `a..b` covers when the range runs across its cells: from the
@@ -1037,8 +1047,7 @@ impl Document {
     /// The whole body as a fragment (with its text boxes), to insert into another document.
     pub fn body_fragment(&self) -> Fragment {
         let blocks: Vec<Block> = self.body.iter().map(|b| (**b).clone()).collect();
-        let parts = self.text_box_parts(&blocks);
-        Fragment { blocks, parts }
+        self.fragment_with_parts(blocks)
     }
 
     /// Another document's body as a fragment of this one, to insert: the media, lists, styles,
@@ -1207,7 +1216,31 @@ impl Document {
         }
         let mut blocks: Vec<Block> = src.body.iter().map(|b| (**b).clone()).collect();
         blocks.iter_mut().for_each(|b| link.block(b));
-        Fragment { blocks, parts }
+        // The parts its charts and objects kept from its file: brought in where the fragment is
+        // placed (`merge_embedded`). Its notes' and comments' objects come in with them now.
+        let embedded = src.embedded_parts_of(blocks.iter().chain(parts.values().flat_map(|p| p.blocks.iter().map(|b| &**b))));
+        let note_parts = src.embedded_parts_of(notes.keys().filter_map(|id| src.parts.get(id)).flat_map(|p| p.blocks.iter().map(|b| &**b)));
+        let note_ids: Vec<u32> = notes.values().copied().collect();
+        if !note_parts.is_empty() {
+            let mut placed: Vec<Block> = Vec::new();
+            for id in &note_ids {
+                if let Some(p) = self.parts.get(id) {
+                    placed.extend(p.blocks.iter().map(|b| (**b).clone()));
+                }
+            }
+            let before = placed.clone();
+            self.merge_embedded(placed.iter_mut(), &note_parts);
+            if placed != before {
+                let mut it = placed.into_iter();
+                for id in &note_ids {
+                    if let Some(p) = self.parts.get_mut(id) {
+                        let n = p.blocks.len();
+                        p.blocks = it.by_ref().take(n).map(Arc::new).collect();
+                    }
+                }
+            }
+        }
+        Fragment { blocks, parts, embedded }
     }
 
     /// [`Self::adopt_with`] as blocks to place in a story directly (a reader building one): its
@@ -1215,10 +1248,41 @@ impl Document {
     /// id the reader hasn't given out (ranges it holds aren't in this document yet); it moves past
     /// the adopted ones.
     pub fn adopt_blocks(&mut self, src: Document, keep_styles: bool, perms: &mut u32) -> Vec<Block> {
-        let Fragment { mut blocks, parts } = self.adopt_in(src, keep_styles, perms);
+        let Fragment { mut blocks, parts, embedded } = self.adopt_in(src, keep_styles, perms);
+        let parts = self.place_embedded(&mut blocks, &parts, &embedded);
         let mut budget = BoxBudget::new();
         self.adopt_text_boxes(&mut blocks, &parts, 0, &mut budget);
         blocks
+    }
+
+    /// Bring in a fragment's kept parts (`embedded`, see [`Document::merge_embedded`]) for its
+    /// `blocks` and text box stories `parts`: the stories as they are to be placed, borrowed
+    /// unless a renamed part changed one.
+    fn place_embedded<'p>(
+        &mut self,
+        blocks: &mut [Block],
+        parts: &'p BTreeMap<u32, Part>,
+        embedded: &BTreeMap<String, Arc<Vec<u8>>>,
+    ) -> std::borrow::Cow<'p, BTreeMap<u32, Part>> {
+        if embedded.is_empty() {
+            return std::borrow::Cow::Borrowed(parts);
+        }
+        let mut boxes: Vec<(u32, Block)> = parts.iter().flat_map(|(id, p)| p.blocks.iter().map(|b| (*id, (**b).clone()))).collect();
+        let before = boxes.clone();
+        self.merge_embedded(blocks.iter_mut().chain(boxes.iter_mut().map(|(_, b)| b)), embedded);
+        if boxes == before {
+            return std::borrow::Cow::Borrowed(parts);
+        }
+        let mut out = parts.clone();
+        for p in out.values_mut() {
+            p.blocks.clear();
+        }
+        for (id, b) in boxes {
+            if let Some(p) = out.get_mut(&id) {
+                p.blocks.push(Arc::new(b));
+            }
+        }
+        std::borrow::Cow::Owned(out)
     }
 
     /// Copies of the text box stories shapes in `blocks` show, nested boxes included.
@@ -1376,8 +1440,9 @@ impl Document {
     /// in this document; a box the fragment has no story for keeps none.
     pub fn adopt_fragment(&mut self, frag: &Fragment) -> Vec<Block> {
         let mut blocks = frag.blocks.clone();
+        let parts = self.place_embedded(&mut blocks, &frag.parts, &frag.embedded);
         let mut budget = BoxBudget { local: false, ..BoxBudget::new() };
-        self.adopt_text_boxes(&mut blocks, &frag.parts, 0, &mut budget);
+        self.adopt_text_boxes(&mut blocks, &parts, 0, &mut budget);
         if budget.skipped > 0 {
             log::warn!(
                 "{} text boxes are left empty; their stories are past what one copy brings ({MAX_PASTED_BOXES} stories, {MAX_PASTED_BOX_BYTES} bytes)",
@@ -1401,9 +1466,11 @@ impl Document {
         if self.para_at(pos).is_none() {
             return Err(DocError::BadPath(pos.path.to_string()));
         }
+        // The parts its charts and objects kept from their file, when it comes from another document.
+        let parts = self.place_embedded(&mut blocks, &frag.parts, &frag.embedded);
         // Pasted text boxes get stories of their own (never shared with the copy's source).
         let mut budget = BoxBudget::new();
-        self.adopt_text_boxes(&mut blocks, &frag.parts, 0, &mut budget);
+        self.adopt_text_boxes(&mut blocks, &parts, 0, &mut budget);
         if budget.skipped > 0 {
             // Once per paste, not once per box (review of #3874).
             log::warn!(

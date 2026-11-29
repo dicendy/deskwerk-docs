@@ -94,7 +94,7 @@ pub const MAX_VBA_RELATED: usize = 64;
 /// SmartArt diagrams, OLE objects: see `deskwerk_docs_doc::graphic::Embedded`), with their content
 /// types and own relationships, as [`EmbeddedManifest`] lines. Each part's bytes are kept under its
 /// part name. Not a package part: Deskwerk Docs's own bookkeeping.
-pub const EMBEDDED_PARTS: &str = "deskwerk-docs:embedded.parts";
+pub const EMBEDDED_PARTS: &str = deskwerk_docs_doc::embedded::EMBEDDED_PARTS;
 /// The font table kept from a file (read by `Reader::keep_part_tree`), with the fonts it embeds.
 pub const FONT_TABLE_PART: &str = "word/fontTable.xml";
 

@@ -1,4 +1,4 @@
-use super::drawing::{DrawingInfo, shape_name, spin_attrs, write_fill, xfrm_spin_only};
+use super::drawing::{DrawingInfo, nv_props, shape_name, spin_attrs, write_fill, xfrm_spin_only};
 use super::field::{FieldData, field_run};
 use super::section::comment_reference_style;
 use super::{CharProps, Fill, InlineObject, NoteKind, PartRels, TextColor, W, Wrap, Writer, emu, n, rpr};
@@ -422,6 +422,44 @@ impl Writer<'_> {
         self.rev_close(w, props);
     }
 
+    /// A chart or SmartArt diagram in a group (`wpg:graphicFrame`) or canvas (`wpc:graphicFrame`,
+    /// whose parts are the group schema's): its `a:graphic` (written from its model, else kept as
+    /// read) in a frame at `at`, in the group's space, of the member's size. One kept with an
+    /// `mc:AlternateContent` fallback writes its chart: a member frame has no fallback.
+    fn member_frame(&mut self, w: &mut W, o: &InlineObject, at: (f32, f32), canvas: bool, rels: &mut PartRels) {
+        let InlineObject::Graphic { w: gw, h: gh, alt, float, graphic } = o else { return };
+        let root = match (graphic.chart.as_deref(), graphic.smart_art.as_deref(), graphic.source.as_deref()) {
+            (Some(spec), _, _) => crate::xml::parse(self.chart_graphic(spec, rels).as_bytes()).ok(),
+            (None, Some(spec), _) => crate::xml::parse(self.smart_art_graphic(spec, *gw, *gh, rels).as_bytes()).ok(),
+            (None, None, Some(src)) => self.embedded_tree(src, rels, None),
+            (None, None, None) => None,
+        };
+        let Some(root) = root else { return };
+        let native = match root.name.as_str() {
+            "a:graphic" => Some(&root),
+            "mc:AlternateContent" => root.child("mc:Choice").and_then(|c| c.find("a:graphic")),
+            _ => None,
+        };
+        let Some(native) = native else { return };
+        let frame = if canvas { "wpc:graphicFrame" } else { "wpg:graphicFrame" };
+        let id = self.next_docpr();
+        let name = match graphic.kind {
+            deskwerk_docs_doc::graphic::GraphicKind::Chart => format!("Chart {id}"),
+            deskwerk_docs_doc::graphic::GraphicKind::Diagram => format!("Diagram {id}"),
+            deskwerk_docs_doc::graphic::GraphicKind::Ink => format!("Ink {id}"),
+        };
+        w.open(frame, &[]);
+        nv_props(w, "wpg:cNvPr", (&id, &name), alt, &float.alt, float.hidden, None);
+        w.empty("wpg:cNvFrPr", &[]);
+        w.open("wpg:xfrm", &[]);
+        let max = crate::units::MAX_LEN_PT;
+        w.empty("a:off", &[("x", &emu(at.0.clamp(-max, max))), ("y", &emu(at.1.clamp(-max, max)))]);
+        w.empty("a:ext", &[("cx", &emu(gw.clamp(0.0, max))), ("cy", &emu(gh.clamp(0.0, max)))]);
+        w.close("wpg:xfrm");
+        w.raw(&native.to_xml());
+        w.close(frame);
+    }
+
     fn write_group(&mut self, w: &mut W, o: &InlineObject, props: &CharProps, rels: &mut PartRels, depth: usize) {
         let InlineObject::Group { w: gw, h: gh, float, ch_w, ch_h, children, canvas } = o else { return };
         self.rev_open(w, props);
@@ -491,6 +529,8 @@ impl Writer<'_> {
                         w.raw(&root.to_xml());
                     }
                 }
+                // A chart or SmartArt diagram: a graphic frame at the member's place.
+                InlineObject::Graphic { .. } => self.member_frame(w, &c.obj, at, canvas.is_some(), rels),
                 _ => {}
             }
         }

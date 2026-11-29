@@ -718,6 +718,28 @@ impl Document {
         max.saturating_add(1).max(1)
     }
 
+    /// How many charts, SmartArt diagrams and ink drawings (group members too) hold nothing a
+    /// save can write back: no model and no markup kept from their file ([`Graphic::kept`]).
+    /// A file whose object lost a part it needs is read this way; saving leaves the object out,
+    /// so the app says so when such a file is opened rather than losing it silently.
+    ///
+    /// [`Graphic::kept`]: crate::graphic::Graphic::kept
+    pub fn unkept_graphics(&self) -> usize {
+        let mut n = 0usize;
+        let unkept = |o: &InlineObject| matches!(o, InlineObject::Graphic { graphic, .. } if !graphic.kept());
+        let mut see = |o: &InlineObject| match o {
+            InlineObject::Group { children, .. } => n = n.saturating_add(children.iter().filter(|c| unkept(&c.obj)).count()),
+            o if unkept(o) => n = n.saturating_add(1),
+            _ => {}
+        };
+        for blocks in std::iter::once(&self.body).chain(self.parts.values().map(|p| &p.blocks)) {
+            for b in blocks {
+                edit::each_para(b, 0, &mut |p| p.objects.iter().for_each(&mut see));
+            }
+        }
+        n
+    }
+
     /// Change every inline object in every story (paragraphs inside tables too), copying only
     /// the blocks whose paragraphs `wants` says have objects to change.
     pub fn objects_mut(&mut self, wants: &dyn Fn(&InlineObject) -> bool, f: &mut dyn FnMut(&mut InlineObject)) {

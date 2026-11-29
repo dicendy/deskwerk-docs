@@ -37,6 +37,16 @@ pub struct Graphic {
     pub chart: Option<std::sync::Arc<crate::chart::ChartSpec>>,
 }
 
+impl Graphic {
+    /// Can saving write it: is it written from its model (an editable chart or SmartArt graphic)
+    /// or from the markup kept from its file? A chart read from a file whose parts are missing
+    /// or too big to keep has neither: it is shown from what could be read, and a save leaves it
+    /// out (see [`crate::Document::unkept_graphics`]).
+    pub fn kept(&self) -> bool {
+        self.chart.is_some() || self.smart_art.is_some() || self.source.is_some()
+    }
+}
+
 /// What an object read from a file needs to be written back as it was: its own markup in the
 /// source format and the package parts that markup refers to. Never edited; Deskwerk Docs only moves
 /// and resizes the object around it. The parts themselves (bytes, content type and their own
