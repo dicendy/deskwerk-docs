@@ -169,6 +169,10 @@ b926b5c03e256c86ca10934f58d03f628810b5b7. The backend retains its MIT OR Apache-
 and upstream bundled material; see that revision's licenses/pdf-writer/ and ATTRIBUTION.md.
 The backend patch prevents finalization during an unwind and rejects a writer after failed
 cleanup. WordCraft enables only writing; PDF import and its image decoders are not enabled.
+The update checker and installer (crates/update) is craft-update from storytold/craft-libs revision
+c5a1cbfb5f9049f9270955caffb5bee5997aebf7, copied into this repository and changed to look for
+Deskwerk's own installs. Copyright (c) 2026 ArtCraft Team and the craft-libs contributors,
+MIT OR Apache-2.0; see crates/update/NOTICE and the licence files next to it.
 
 No Microsoft, Adobe, Avid or Autodesk icons, images, templates or artwork are included.
 

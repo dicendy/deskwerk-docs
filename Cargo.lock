@@ -1133,32 +1133,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-update"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c5a1cbfb5f9049f9270955caffb5bee5997aebf7#c5a1cbfb5f9049f9270955caffb5bee5997aebf7"
-dependencies = [
- "chrono",
- "dunce",
- "egui",
- "flate2",
- "getrandom 0.3.4",
- "image",
- "log",
- "plist",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "ureq",
- "verifysign",
- "winreg",
- "winsafe",
- "zip 9.1.0",
-]
-
-[[package]]
 name = "craft-web-api"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=fd5e2feff6ea25bed371a99cc732b3968d621505#fd5e2feff6ea25bed371a99cc732b3968d621505"
@@ -1342,12 +1316,12 @@ dependencies = [
  "clipboard-win",
  "craft-print",
  "craft-proof",
- "craft-update",
  "deskwerk-docs-control-key",
  "deskwerk-docs-doc",
  "deskwerk-docs-engine",
  "deskwerk-docs-fonts",
  "deskwerk-docs-ui-egui",
+ "deskwerk-docs-update",
  "dispatch2",
  "eframe",
  "egui",
@@ -1610,7 +1584,6 @@ dependencies = [
  "chrono",
  "craft-i18n",
  "craft-ui",
- "craft-update",
  "craft-window",
  "deskwerk-docs-doc",
  "deskwerk-docs-engine",
@@ -1618,6 +1591,7 @@ dependencies = [
  "deskwerk-docs-geom",
  "deskwerk-docs-layout",
  "deskwerk-docs-render",
+ "deskwerk-docs-update",
  "deskwerk-docs-zotero",
  "egui",
  "egui_extras",
@@ -1631,6 +1605,31 @@ dependencies = [
  "web-time",
  "zbus",
  "zip 3.0.0",
+]
+
+[[package]]
+name = "deskwerk-docs-update"
+version = "0.15.9"
+dependencies = [
+ "chrono",
+ "dunce",
+ "egui",
+ "flate2",
+ "getrandom 0.3.4",
+ "image",
+ "log",
+ "plist",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "ureq",
+ "verifysign",
+ "winreg",
+ "winsafe",
+ "zip 9.1.0",
 ]
 
 [[package]]

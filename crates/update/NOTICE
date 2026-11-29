@@ -1,0 +1,18 @@
+craft-update (vendored)
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE in this folder).
+
+Source: https://github.com/storytold/craft-libs, crates/update, revision
+c5a1cbfb5f9049f9270955caffb5bee5997aebf7. Copied into this repository so the update can look
+for installed copies under the app's own installer identity.
+
+Changes by the Deskwerk contributors (2026):
+- App (src/app.rs) gained reverse_dns, msi_publisher, install_dir_key, program_files_dir,
+  plist_version_key and apple_team, with the suite's previous values as defaults; detect.rs,
+  install.rs and self_update.rs read them instead of fixed constants.
+- self_update::download_only_reason: a copy that can't check an update's signature (unsigned on
+  Windows, no Developer ID team on macOS) offers the download instead of installing; the
+  startup prompt says why (dialog.rs, download_note).
+- The snapshot test (tests/dialog_screenshots.rs) and its dev-dependencies were left out; two
+  installer messages no longer name ArtCraft Launcher.

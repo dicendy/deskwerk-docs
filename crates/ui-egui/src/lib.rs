@@ -5,10 +5,14 @@
 //! the menus, ribbon, shortcuts, control channel and MCP all reach the same behaviour.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-/// Deskwerk Docs as craft-update knows it, with its 128 px icon and accent colour: the update
-/// prompt shows both, and an AppImage's menu entry gets the icon. Releases come only from
-/// this fork's repository (`https://api.github.com/repos/dicendy/deskwerk-docs/releases`),
-/// never from upstream's; asset names start with `deskwerk-docs-`.
+/// Deskwerk Docs as craft-update (vendored in crates/update) knows it, with its 128 px icon and
+/// accent colour: the update prompt shows both, and an AppImage's menu entry gets the icon.
+/// Releases come only from this fork's repository
+/// (`https://api.github.com/repos/dicendy/deskwerk-docs/releases`), never from upstream's; asset
+/// names start with `deskwerk-docs-`. The installer identity (MSI publisher, folders and registry
+/// key, macOS and Linux ids) is the one our packages write, so the update finds the installed
+/// copy it replaces; `update_identity_tests` reads it back from `packaging/`. Releases have no
+/// Developer ID team yet, so a macOS copy offers the download instead of replacing itself.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     id: "deskwerk-docs",
@@ -17,8 +21,53 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     developer: "Deskwerk",
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/eu.deskwerk.Docs.png")),
     accent: Some([0x3f, 0x5f, 0xe0]),
+    reverse_dns: Some("eu.deskwerk.Docs"),
+    msi_publisher: "Deskwerk",
+    install_dir_key: Some(r"Software\DeskwerkDocs"),
+    program_files_dir: Some(r"Deskwerk\Docs"),
+    plist_version_key: Some("DeskwerkDocsVersion"),
+    apple_team: None,
     ..craft_update::app::App::new("deskwerk-docs", "Deskwerk Docs", "Writing and document design", "dicendy/deskwerk-docs")
 };
+
+/// The update's idea of the installed copy matches what `packaging/` installs.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod update_identity_tests {
+    use super::UPDATE_APP as APP;
+
+    const WXS: &str = include_str!("../../../packaging/windows/deskwerk-docs.wxs");
+    const PLIST: &str = include_str!("../../../packaging/macos/Info.plist.in");
+    const MAC_PACKAGE: &str = include_str!("../../../packaging/macos/package.sh");
+    const FLATPAK: &str = include_str!("../../../packaging/linux/flatpak/eu.deskwerk.Docs.yml");
+    const DESKTOP: &str = include_str!("../../../packaging/linux/eu.deskwerk.Docs.desktop");
+    const NFPM: &str = include_str!("../../../packaging/linux/nfpm.yaml");
+
+    #[test]
+    fn the_msi_registers_the_publisher_name_folder_and_keys_the_update_looks_for() {
+        assert!(WXS.contains(&format!(r#"<Package Name="{}" Manufacturer="{}""#, APP.name, APP.msi_publisher)), "Package Name/Manufacturer");
+        assert!(WXS.contains(&format!(r#"Key="Software\Microsoft\Windows\CurrentVersion\App Paths\{}.exe""#, APP.id)), "App Paths");
+        let install_dir = APP.install_dir_key.unwrap_or_default();
+        assert!(WXS.contains(&format!(r#"Key="{install_dir}" Name="InstallDir""#)), "InstallDir under {install_dir}");
+        let folders: Vec<&str> = APP.program_files_dir.unwrap_or_default().split('\\').collect();
+        let [suite, app] = folders[..] else { panic!("{folders:?}") };
+        assert!(WXS.contains(&format!(r#"<Directory Id="CraftSuiteFolder" Name="{suite}">"#)), "suite folder {suite}");
+        assert!(WXS.contains(&format!(r#"<Directory Id="INSTALLFOLDER" Name="{app}" />"#)), "app folder {app}");
+        assert_ne!(APP.msi_publisher, craft_update::app::MSI_PUBLISHER);
+    }
+
+    #[test]
+    fn macos_and_linux_packages_carry_the_ids_the_update_looks_for() {
+        let bundle_id = APP.bundle_id();
+        assert_eq!(bundle_id, "eu.deskwerk.Docs");
+        assert!(PLIST.contains(&format!("<key>CFBundleIdentifier</key>\n  <string>{bundle_id}</string>")), "CFBundleIdentifier");
+        assert!(PLIST.contains(&format!("<key>{}</key>\n  <string>@VERSION@</string>", APP.plist_version_key())), "full version key");
+        assert!(MAC_PACKAGE.contains(&format!(r#"APP="$WORK/{}.app""#, APP.name)), "bundle folder name");
+        assert!(FLATPAK.lines().any(|l| l == format!("id: {bundle_id}")), "Flatpak id");
+        assert!(DESKTOP.lines().any(|l| l == format!("Icon={bundle_id}")), "desktop icon id");
+        assert!(NFPM.lines().any(|l| l == format!("name: {}", APP.id)), "deb/rpm package name");
+        assert_eq!(APP.apple_team, None, "no Developer ID team: macOS offers the download");
+    }
+}
 
 /// An English UI string in the current interface language ([`i18n::t`]).
 #[macro_export]
