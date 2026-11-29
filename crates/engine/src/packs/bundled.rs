@@ -190,7 +190,7 @@ struct Frames<'a> {
     frames: usize,
 }
 
-impl<'a> Read for Frames<'a> {
+impl Read for Frames<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         loop {
             let Some(d) = self.decoder.as_mut() else { return Ok(0) };
@@ -199,7 +199,7 @@ impl<'a> Read for Frames<'a> {
                 return Ok(n);
             }
             // The input left after this frame (a copy of the slice, not a borrow of `d`).
-            let rest: &'a [u8] = *d.get_ref();
+            let rest = *d.get_ref();
             if rest.is_empty() {
                 self.decoder = None;
                 continue;
