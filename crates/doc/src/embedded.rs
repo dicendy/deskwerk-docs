@@ -297,7 +297,7 @@ mod tests {
         let parts = src.embedded_parts_of([chart_block("word/charts/chart1.xml")].iter());
         assert_eq!(parts.len(), 3, "{:?}", parts.keys());
         let mut dst = Document::new();
-        let mut blocks = vec![chart_block("word/charts/chart1.xml")];
+        let mut blocks = [chart_block("word/charts/chart1.xml")];
         dst.merge_embedded(blocks.iter_mut(), &parts);
         assert_eq!(dst.passthrough.get("word/charts/chart1.xml").map(|b| b.as_slice()), Some(&b"chart"[..]));
         assert_eq!(dst.passthrough.get("word/embeddings/book1.xlsx").map(|b| b.as_slice()), Some(&b"book"[..]));
@@ -312,7 +312,7 @@ mod tests {
         let mut d = doc_with_chart(b"chart", b"book");
         let before = d.passthrough.clone();
         let parts = d.embedded_parts_of([chart_block("word/charts/chart1.xml")].iter());
-        let mut blocks = vec![chart_block("word/charts/chart1.xml")];
+        let mut blocks = [chart_block("word/charts/chart1.xml")];
         d.merge_embedded(blocks.iter_mut(), &parts);
         assert_eq!(parse(&d.passthrough[EMBEDDED_PARTS]), parse(&before[EMBEDDED_PARTS]));
         assert_eq!(d.passthrough.len(), before.len());
@@ -326,7 +326,7 @@ mod tests {
         let src = doc_with_chart(b"chart", b"their book");
         let parts = src.embedded_parts_of([chart_block("word/charts/chart1.xml")].iter());
         let mut dst = doc_with_chart(b"chart", b"our book");
-        let mut blocks = vec![chart_block("word/charts/chart1.xml")];
+        let mut blocks = [chart_block("word/charts/chart1.xml")];
         dst.merge_embedded(blocks.iter_mut(), &parts);
         assert_eq!(dst.passthrough["word/embeddings/book1.xlsx"].as_slice(), b"our book");
         assert_eq!(dst.passthrough["word/embeddings/book2.xlsx"].as_slice(), b"their book");
