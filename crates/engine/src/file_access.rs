@@ -480,6 +480,8 @@ mod tests {
     /// reached only after `io` checked the roots), this module, and the test files.
     /// The host-enabled recovery store owns its profile files; commands address known snapshot
     /// IDs, never paths. Only that storage module is exempt, not recovery commands in general.
+    /// The bundled Language pack seeder is exempt the same way: it reads only the app's own
+    /// `language-packs` folder and writes only into the packs store, never a path a command gave.
     #[test]
     fn commands_do_not_touch_the_file_system_themselves() {
         fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
@@ -506,6 +508,7 @@ mod tests {
                 || path.strip_prefix(&src).is_ok_and(|rel| rel.components().any(|c| c.as_os_str() == "tests"))
                 || path.starts_with(src.join("io"))
                 || path == src.join("recovery/desktop.rs")
+                || path == src.join("packs/bundled.rs")
             {
                 continue;
             }
