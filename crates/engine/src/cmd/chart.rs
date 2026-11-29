@@ -6,10 +6,11 @@
 //! a chart part with its data in it (see `deskwerk_docs_docx::chart_xml`). Charts made by other
 //! programs are shown as they are; the chart commands only edit charts with a model.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deskwerk_docs_doc::chart::{ChartSeries, ChartSpec, ChartType, LegendPos, MAX_POINTS, MAX_SERIES};
-use deskwerk_docs_doc::graphic::{Graphic, GraphicKind};
+use deskwerk_docs_doc::graphic::{Embedded, Graphic, GraphicKind};
 use deskwerk_docs_doc::para::{Float, InlineObject};
 use deskwerk_docs_doc::props::Rgb;
 use serde_json::{Value, json};
@@ -118,9 +119,9 @@ pub fn selected_chart(s: &Session) -> Option<Arc<ChartSpec>> {
 fn has_chart(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, InlineObject::Graphic { graphic, .. })) if graphic.chart.is_some() => None,
-        Some((_, InlineObject::Graphic { graphic, .. })) if graphic.kind == GraphicKind::Chart => {
-            Some("this chart was made in another program: Deskwerk Docs shows it but can't edit it")
-        }
+        Some((_, InlineObject::Graphic { graphic, .. })) if graphic.kind == GraphicKind::Chart => Some(
+            "this chart was made in another program and shows what Deskwerk Docs charts can't (such as a combo, 3-D or 100% stacked chart, or data from another file): it is shown and kept but can't be edited",
+        ),
         _ => Some("select a chart first"),
     }
 }
@@ -130,6 +131,25 @@ pub fn chart_graphic(spec: ChartSpec, theme: &[Rgb], w: f32, h: f32) -> Graphic 
     let spec = spec.sanitized();
     let items = deskwerk_docs_docx::chart_items(&spec, theme, w, h);
     Graphic { kind: GraphicKind::Chart, items, w, h, source: None, chart: Some(Arc::new(spec)), smart_art: None }
+}
+
+/// The graphic for `spec` as [`chart_graphic`], for a chart read with the markup `source` (`parts`:
+/// the document's kept parts). A chart Word made keeps that markup and draws as Word's chart with
+/// `spec`'s changes made in it (saving makes them in its parts too); any other is drawn from `spec`.
+pub fn chart_graphic_for(
+    parts: &BTreeMap<String, Arc<Vec<u8>>>,
+    source: Option<&Arc<Embedded>>,
+    spec: ChartSpec,
+    theme: &[Rgb],
+    w: f32,
+    h: f32,
+) -> Graphic {
+    let word = source.filter(|s| !s.is_odf_object());
+    let spec = spec.sanitized();
+    match word.and_then(|src| deskwerk_docs_docx::kept_chart_items(parts, src, &spec, theme, w, h)) {
+        Some(items) => Graphic { kind: GraphicKind::Chart, items, w, h, source: word.cloned(), chart: Some(Arc::new(spec)), smart_art: None },
+        None => chart_graphic(spec, theme, w, h),
+    }
 }
 
 /// `type` of the params, if given.
@@ -184,7 +204,7 @@ fn edit(s: &mut Session, f: impl Fn(&mut ChartSpec) -> Result<(), CmdError>) -> 
     let InlineObject::Graphic { w, h, graphic, .. } = obj else { return Err(CmdError::Disabled("select a chart first".into())) };
     let mut spec = graphic.chart.as_deref().cloned().ok_or_else(|| CmdError::Disabled("this chart can't be edited".into()))?;
     f(&mut spec)?;
-    let next = Arc::new(chart_graphic(spec, &s.doc.settings.theme_colors, w, h));
+    let next = Arc::new(chart_graphic_for(&s.doc.passthrough, graphic.source.as_ref(), spec, &s.doc.settings.theme_colors, w, h));
     let out = json!({"chart": next.chart.as_deref()});
     let para = s.doc.para_mut(pos.story, &pos.path)?;
     if let Some(InlineObject::Graphic { graphic, .. }) = para.object_at_mut(pos.off) {
@@ -195,14 +215,15 @@ fn edit(s: &mut Session, f: impl Fn(&mut ChartSpec) -> Result<(), CmdError>) -> 
 }
 
 /// Draw the chart of `o` again at its current size (after a resize, or when it opens), if it
-/// has a model. It keeps the chart as read (its `source`): the chart itself is unchanged, and
-/// saving writes that back with the look Deskwerk Docs doesn't model.
-pub fn redraw(o: &mut InlineObject, theme: &[Rgb]) {
+/// has a model (`parts`: the document's kept parts). It keeps the chart as read (its `source`):
+/// the chart itself is unchanged, and saving writes that back with the look Deskwerk Docs doesn't
+/// model.
+pub fn redraw(o: &mut InlineObject, theme: &[Rgb], parts: &BTreeMap<String, Arc<Vec<u8>>>) {
     if let InlineObject::Graphic { w, h, graphic, .. } = o
         && let Some(spec) = graphic.chart.as_deref()
     {
         let source = graphic.source.clone();
-        *graphic = Arc::new(Graphic { source, ..chart_graphic(spec.clone(), theme, *w, *h) });
+        *graphic = Arc::new(Graphic { source: source.clone(), ..chart_graphic_for(parts, source.as_ref(), spec.clone(), theme, *w, *h) });
     }
 }
 

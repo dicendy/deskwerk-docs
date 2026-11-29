@@ -49,6 +49,9 @@ pub(crate) struct EmbedWriter<'d> {
     pub drop_glossary: bool,
     /// Kept parts written with these bytes instead of their own (see [`Self::scrub_glossary`]).
     scrubbed: HashMap<String, Vec<u8>>,
+    /// Kept parts the object being written writes with these bytes instead (a Word chart's
+    /// edited chart part and workbook; see [`super::Writer::kept_chart_tree`]).
+    edited: HashMap<String, Vec<u8>>,
     /// A chart past the chart limits has been written (and the loss logged, once per save).
     chart_cut: bool,
 }
@@ -97,6 +100,7 @@ impl<'d> EmbedWriter<'d> {
             parts: Vec::new(),
             drop_glossary: false,
             scrubbed: HashMap::new(),
+            edited: HashMap::new(),
             chart_cut: false,
         }
     }
@@ -327,7 +331,7 @@ impl<'d> EmbedWriter<'d> {
                 rels.add_with_id(&r.id, &r.kind, &relative(&new, &target), false);
             }
             let ct = if info.content_type.is_empty() { "application/octet-stream".to_string() } else { info.content_type };
-            let bytes = self.scrubbed.get(&orig).cloned().unwrap_or_else(|| bytes.to_vec());
+            let bytes = self.edited.get(&orig).or_else(|| self.scrubbed.get(&orig)).cloned().unwrap_or_else(|| bytes.to_vec());
             written.push(self.parts.len());
             self.parts.push((new, bytes, ct, rels));
         }
@@ -347,6 +351,13 @@ impl super::Writer<'_> {
     /// The same bounded preservation operation, retaining the parsed tree for a caller that
     /// must rebuild an ink AlternateContent drawing frame without reparsing unbound prefixes.
     pub(super) fn embedded_tree(&mut self, src: &Embedded, rels: &mut PartRels, resize: Option<(f32, f32, &Float, &str)>) -> Option<El> {
+        self.embedded_tree_with(src, rels, resize, false)
+    }
+
+    /// [`Self::embedded_tree`]; with `own` the object gets its own copies of its parts even when
+    /// it is the first to use them (and its parts aren't the ones later copies share): an
+    /// edited chart's parts are its own.
+    fn embedded_tree_with(&mut self, src: &Embedded, rels: &mut PartRels, resize: Option<(f32, f32, &Float, &str)>, own: bool) -> Option<El> {
         let Some(left) = self.embeds.markup_bytes.checked_sub(src.xml.len() as u64) else {
             log::warn!("docx: too much embedded-object markup; the rest is left out");
             return None;
@@ -364,10 +375,10 @@ impl super::Writer<'_> {
         let roots: Vec<&str> = src.refs.iter().filter(|r| !r.external).map(|r| r.target.as_str()).collect();
         // Written before (a copy of this object): give this one its own parts while the budget lasts.
         let again = roots.iter().any(|r| self.embeds.first.contains_key(*r));
-        let cost = if again { self.embeds.tree_cost(&roots) } else { 0 };
-        let fresh = again && cost <= self.embeds.copy_bytes;
+        let cost = if again || own { self.embeds.tree_cost(&roots) } else { 0 };
+        let fresh = own || (again && cost <= self.embeds.copy_bytes);
         if fresh {
-            self.embeds.copy_bytes -= cost;
+            self.embeds.copy_bytes = self.embeds.copy_bytes.saturating_sub(cost);
         }
         let mut memo = if fresh { HashMap::new() } else { std::mem::take(&mut self.embeds.first) };
         let mut written = Vec::new();
@@ -447,6 +458,41 @@ impl super::Writer<'_> {
         x.close("a:graphicData");
         x.close("a:graphic");
         x.s
+    }
+
+    /// The markup of the Word chart `src` (read with model `spec`), its parts queued: the chart as
+    /// read when `spec` is its own; else its chart part and workbook with `spec`'s changes made
+    /// (an `mc:AlternateContent` with a picture of the old chart becomes the chart alone); else,
+    /// when those changes can't be made in its parts, a chart written from `spec`.
+    pub(super) fn kept_chart_tree(&mut self, src: &Embedded, spec: &deskwerk_docs_doc::chart::ChartSpec, rels: &mut PartRels) -> Option<El> {
+        use crate::chart_edit::{Edit, edit, word_chart};
+        let parts = word_chart(src, &self.embeds.manifest);
+        let made = parts.as_ref().and_then(|p| {
+            let chart = self.embeds.passthrough.get(&p.chart)?;
+            let book = p.book.as_ref().and_then(|b| self.embeds.passthrough.get(b));
+            Some(edit(chart, book.map(|b| b.as_slice()), spec, true))
+        });
+        match (parts, made) {
+            (Some(_), Some(Edit::Unchanged)) => self.embedded_tree(src, rels, None),
+            (Some(p), Some(Edit::Changed { chart, book })) => {
+                self.embeds.edited.insert(p.chart, chart);
+                if let (Some(name), Some(bytes)) = (p.book, book) {
+                    self.embeds.edited.insert(name, bytes);
+                }
+                let root = self.embedded_tree_with(src, rels, None, true);
+                self.embeds.edited.clear();
+                let root = root?;
+                if root.name == "mc:AlternateContent" {
+                    // The picture shows the chart as it was: only the chart is written.
+                    return root.child("mc:Choice").and_then(|c| c.find("a:graphic")).cloned();
+                }
+                Some(root)
+            }
+            _ => {
+                log::warn!("docx: a chart's changes can't be made in the chart Word wrote; it is written from its data");
+                crate::xml::parse(self.chart_graphic(spec, rels).as_bytes()).ok()
+            }
+        }
     }
 
     /// The `a:graphic` of a chart written from its model: a new chart part (`word/charts/chartN.xml`)

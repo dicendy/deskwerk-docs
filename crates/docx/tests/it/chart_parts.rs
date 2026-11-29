@@ -5,7 +5,9 @@
 //! (markup compatibility).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use deskwerk_docs_doc::chart::ChartSpec;
 use deskwerk_docs_doc::graphic::GraphicKind;
 use deskwerk_docs_doc::{Block, Document, InlineObject};
 
@@ -196,8 +198,14 @@ fn content_type_of(files: &Files, part: &str) -> String {
 /// A saved package holds the chart the story's relationship `id` names with every part it had:
 /// the same bytes, relationship types and content types. Returns the chart's part name.
 fn check_chart(files: &Files, id: &str) -> String {
-    let chart = target_of(files, "word/_rels/document.xml.rels", "word", id, "/chart");
+    let chart = check_chart_parts(files, id);
     assert_eq!(text(files, &chart), CHART);
+    chart
+}
+
+/// [`check_chart`] but for the chart part's own bytes (an edited chart's are its own).
+fn check_chart_parts(files: &Files, id: &str) -> String {
+    let chart = target_of(files, "word/_rels/document.xml.rels", "word", id, "/chart");
     assert_eq!(content_type_of(files, &chart), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
     let (dir, file) = chart.rsplit_once('/').unwrap();
     let chart_rels = format!("{dir}/_rels/{file}.rels");
@@ -243,6 +251,65 @@ fn a_word_chart_keeps_every_part_through_two_saves() {
         check_chart(&files, &id);
         assert_eq!(attr_values(&text(&files, "word/document.xml"), "wp:extent", "cx"), ["5486400"], "round {round}");
     }
+}
+
+/// The model of the body's first chart, changed by `f`.
+fn edit_chart(d: &mut Document, f: impl Fn(&mut ChartSpec)) {
+    for b in &mut d.body {
+        let Block::Para(p) = Arc::make_mut(b) else { continue };
+        for o in &mut p.objects {
+            if let InlineObject::Graphic { graphic, .. } = o {
+                let g = Arc::make_mut(graphic);
+                let spec = g.chart.as_mut().expect("a Word chart the model can say has a model");
+                f(Arc::make_mut(spec));
+                return;
+            }
+        }
+    }
+    panic!("no chart");
+}
+
+/// The model of the body's first chart.
+fn chart_spec(d: &Document) -> ChartSpec {
+    objects(d)
+        .iter()
+        .find_map(|o| match o {
+            InlineObject::Graphic { graphic, .. } => graphic.chart.as_deref().cloned(),
+            _ => None,
+        })
+        .expect("a chart with a model")
+}
+
+/// A Word chart is edited where it is: a value and the title changed in its model are saved in
+/// Word's own chart part, which keeps everything else it had (workbook, style, colours, user
+/// shapes and their picture); opened again it has the new model, and saved again unchanged it
+/// is written as it was read.
+#[test]
+fn an_edited_word_chart_keeps_its_parts_and_shows_the_change() {
+    let mut d = read(&package(&run_of(&inline(&chart_data())), true));
+    assert_eq!(chart_spec(&d).series[0].values, [Some(4.3), Some(2.5)]);
+    edit_chart(&mut d, |c| {
+        c.series[0].values[0] = Some(5.0);
+        c.title = Some("Sales & more".into());
+    });
+    let files = unzip(&save(&d));
+    let [id] = chart_ids(&files).try_into().unwrap_or_else(|v| panic!("{v:?}"));
+    let chart = check_chart_parts(&files, &id);
+    let xml = text(&files, &chart);
+    assert!(xml.contains("<c:v>5</c:v>") && !xml.contains("<c:v>4.3</c:v>"), "{xml}");
+    assert!(xml.contains("Sales &amp; more") && xml.contains(r#"<c:autoTitleDeleted val="0"/>"#), "{xml}");
+    // Everything else as Word wrote it.
+    assert!(
+        xml.contains(r#"<c14:style val="102"/>"#) && xml.contains(r#"<c:gapWidth val="219"/>"#) && xml.contains(r#"<c:userShapes r:id="rId4"/>"#),
+        "{xml}"
+    );
+    let again = read(&save(&d));
+    let spec = chart_spec(&again);
+    assert_eq!((spec.series[0].values.clone(), spec.title.as_deref()), (vec![Some(5.0), Some(2.5)], Some("Sales & more")));
+    let files2 = unzip(&save(&again));
+    let [id2] = chart_ids(&files2).try_into().unwrap_or_else(|v| panic!("{v:?}"));
+    let chart2 = check_chart_parts(&files2, &id2);
+    assert_eq!(text(&files2, &chart2), xml);
 }
 
 /// A chart behind `mc:AlternateContent` whose requirement the writer can name (`cx1`) keeps

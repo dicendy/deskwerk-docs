@@ -130,9 +130,10 @@ pub(super) fn size(s: &mut Session, v: &Value) -> CmdResult {
     // Any drawing: a group's members scale with its frame (its child space is kept); a chart or
     // SmartArt graphic lays itself out again at the new size.
     let theme = s.doc.settings.theme_colors.clone();
+    let parts = s.doc.passthrough.clone();
     with_obj(s, |o| {
         o.set_size(w, h);
-        crate::cmd::chart::redraw(o, &theme);
+        crate::cmd::chart::redraw(o, &theme, &parts);
         crate::cmd::smart_art::redraw(o, &theme);
     })
 }

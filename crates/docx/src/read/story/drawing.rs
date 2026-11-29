@@ -243,7 +243,7 @@ impl Reader<'_> {
         }
         let mut object = self.read_drawing(sc, drawing, rels)?;
         if let InlineObject::Graphic { graphic, .. } = &mut object
-            && graphic.chart.is_none()
+            && (graphic.chart.is_none() || graphic.source.is_some())
             && graphic.smart_art.is_none()
             && writable
             && let Some(fallback) = fallback
@@ -313,18 +313,38 @@ impl Reader<'_> {
         self.chunks.graphic = self.chunks.graphic.saturating_sub(graphic_work(&items));
         // A chart or SmartArt that is exactly what Deskwerk Docs writes for its model can be edited
         // (and is written from the model); any other stays as it was read.
-        let chart = match kind {
+        let exact = match kind {
             GraphicKind::Chart if !items.is_empty() => self.graphic_part(&key.1).and_then(|space| crate::chart_spec::spec_of(&space)).map(Arc::new),
+            _ => None,
+        };
+        // Any other chart Word made whose model can say what it shows can be edited too: it keeps
+        // its parts, and saving makes the model's changes in them (see `chart_edit`).
+        let word = match (kind, &exact, &source) {
+            (GraphicKind::Chart, None, Some(_)) if !items.is_empty() => self.word_chart_spec(&key.1).map(Arc::new),
             _ => None,
         };
         let smart_art = match kind {
             GraphicKind::Diagram if !items.is_empty() => self.smart_art_spec(gd, rels).map(Arc::new),
             _ => None,
         };
-        let source = if chart.is_some() || smart_art.is_some() { None } else { source };
+        let source = if exact.is_some() || smart_art.is_some() { None } else { source };
+        let chart = exact.or(word);
         let g = Arc::new(Graphic { kind, items, w, h, source, chart, smart_art });
         self.graphics.insert(key, g.clone());
         g
+    }
+
+    /// The model of the chart part at `path` (with the workbook embedded with it), when the model
+    /// can say what the chart shows.
+    fn word_chart_spec(&self, path: &str) -> Option<deskwerk_docs_doc::chart::ChartSpec> {
+        let chart = self.pkg.get(path)?;
+        let rels = self.pkg.rels(path);
+        let book = rels
+            .list
+            .iter()
+            .find(|r| !r.external && crate::package::rel_is(&r.kind, crate::chart_edit::REL_PACKAGE))
+            .and_then(|r| self.pkg.get(&r.target));
+        crate::chart_edit::word_spec(chart, book)
     }
 
     /// The items of the chart part or diagram drawing part at `path`.

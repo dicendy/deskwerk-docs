@@ -182,6 +182,7 @@ impl Writer<'_> {
         let InlineObject::Graphic { w: gw, h: gh, alt, float, graphic } = o else { return };
         let ink = graphic.kind == deskwerk_docs_doc::graphic::GraphicKind::Ink;
         let root = match (graphic.chart.as_deref(), graphic.smart_art.as_deref(), graphic.source.as_deref()) {
+            (Some(spec), _, Some(src)) if !src.is_odf_object() => self.kept_chart_tree(src, spec, rels),
             (Some(spec), _, _) => crate::xml::parse(self.chart_graphic(spec, rels).as_bytes()).ok(),
             (None, Some(spec), _) => crate::xml::parse(self.smart_art_graphic(spec, *gw, *gh, rels).as_bytes()).ok(),
             // Ink in a group member's form (no drawing of its own) can't stand alone: left
@@ -429,6 +430,7 @@ impl Writer<'_> {
     fn member_frame(&mut self, w: &mut W, o: &InlineObject, at: (f32, f32), canvas: bool, rels: &mut PartRels) {
         let InlineObject::Graphic { w: gw, h: gh, alt, float, graphic } = o else { return };
         let root = match (graphic.chart.as_deref(), graphic.smart_art.as_deref(), graphic.source.as_deref()) {
+            (Some(spec), _, Some(src)) if !src.is_odf_object() => self.kept_chart_tree(src, spec, rels),
             (Some(spec), _, _) => crate::xml::parse(self.chart_graphic(spec, rels).as_bytes()).ok(),
             (None, Some(spec), _) => crate::xml::parse(self.smart_art_graphic(spec, *gw, *gh, rels).as_bytes()).ok(),
             (None, None, Some(src)) => self.embedded_tree(src, rels, None),

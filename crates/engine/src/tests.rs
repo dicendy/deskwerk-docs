@@ -7229,7 +7229,7 @@ fn redrawing_a_chart_keeps_the_chart_as_read() {
     let source = Arc::new(Embedded { xml: format!("{} mime=\"x\" ole=\"false\"/>", Embedded::ODF_OBJECT), refs: Vec::new() });
     let graphic = Graphic { kind: GraphicKind::Chart, chart: Some(Arc::new(spec)), source: Some(source.clone()), ..Default::default() };
     let mut o = InlineObject::Graphic { w: 300.0, h: 200.0, alt: String::new(), float: Default::default(), graphic: Arc::new(graphic) };
-    crate::cmd::chart::redraw(&mut o, &[]);
+    crate::cmd::chart::redraw(&mut o, &[], &Default::default());
     let InlineObject::Graphic { graphic, .. } = &o else { panic!() };
     assert!(!graphic.items.is_empty(), "drawn");
     assert_eq!(graphic.source.as_deref(), Some(&*source));

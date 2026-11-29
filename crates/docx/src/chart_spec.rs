@@ -12,16 +12,16 @@ use deskwerk_docs_doc::props::Rgb;
 
 use crate::xml::{self, El, MAX_DEPTH, Node, W};
 
-const NS_C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
-const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+pub(crate) const NS_C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+pub(crate) const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// Content type of a chart part.
 pub(crate) const CHART_CT: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 /// `a:graphicData` URI of a chart.
 pub(crate) const CHART_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 /// Axis ids (any pair of distinct numbers will do; Word keeps them).
-const CAT_AX: &str = "500000001";
-const VAL_AX: &str = "500000002";
+pub(crate) const CAT_AX: &str = "500000001";
+pub(crate) const VAL_AX: &str = "500000002";
 
 /// The chart part for `spec`: a complete XML document, written as [`ChartSpec::sanitize`] leaves
 /// it (a value that isn't finite is a gap).
@@ -281,7 +281,7 @@ fn num_lit(w: &mut W, values: &[Option<f64>]) {
 }
 
 /// A value as the shortest text that reads back as the same number.
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     if v == 0.0 { "0".to_string() } else { format!("{v}") }
 }
 

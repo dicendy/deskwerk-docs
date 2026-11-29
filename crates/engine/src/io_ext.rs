@@ -34,16 +34,18 @@ fn draw_charts(doc: &mut Document) {
             _ => false,
         }
     }
-    fn draw(o: &mut InlineObject, theme: &[deskwerk_docs_doc::Rgb], depth: usize) {
+    type Parts = std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>;
+    fn draw(o: &mut InlineObject, theme: &[deskwerk_docs_doc::Rgb], parts: &Parts, depth: usize) {
         match o {
-            InlineObject::Group { children, .. } if depth < DEPTH => children.iter_mut().for_each(|c| draw(&mut c.obj, theme, depth + 1)),
-            o if undrawn(o, depth) => crate::cmd::chart::redraw(o, theme),
+            InlineObject::Group { children, .. } if depth < DEPTH => children.iter_mut().for_each(|c| draw(&mut c.obj, theme, parts, depth + 1)),
+            o if undrawn(o, depth) => crate::cmd::chart::redraw(o, theme, parts),
             _ => {}
         }
     }
     let theme = doc.settings.theme_colors.clone();
+    let parts = doc.passthrough.clone();
     // (Drawing them doesn't change the document: markup kept as read for them still is.)
-    doc.fill_objects(&|o| undrawn(o, 0), &mut |o| draw(o, &theme, 0));
+    doc.fill_objects(&|o| undrawn(o, 0), &mut |o| draw(o, &theme, &parts, 0));
 }
 
 /// Save to a format other than plain text / JSON.
