@@ -83,8 +83,7 @@ pub struct Texts(pub Vec<(String, String)>);
 impl Texts {
     /// The text in `lang`, else English, else the first non-empty one.
     pub fn pick(&self, lang: &str) -> Option<&str> {
-        let non_empty = |(k, v): &(String, String)| (!v.trim().is_empty()).then_some((k.as_str(), v.as_str()));
-        let texts: Vec<(&str, &str)> = self.0.iter().filter_map(non_empty).collect();
+        let texts: Vec<(&str, &str)> = self.0.iter().filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (k.as_str(), v.as_str())).collect();
         let base = |tag: &str| tag.split(['-', '_']).next().unwrap_or(tag).to_ascii_lowercase();
         texts
             .iter()

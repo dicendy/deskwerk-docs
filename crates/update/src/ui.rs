@@ -60,7 +60,7 @@ pub fn show(ctx: &egui::Context, updater: &mut Updater, lang: &str, idle: bool) 
     let app = updater.app_name().to_owned();
     let mut open = true;
     egui::Window::new(t.title)
-        .id(egui::Id::new("deskwerk-update-dialog"))
+        .id(egui::Id::unique("deskwerk-update-dialog"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

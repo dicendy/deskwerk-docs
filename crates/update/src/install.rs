@@ -361,7 +361,21 @@ fn check_msi(cfg: &Config, held: &mut std::fs::File, tx: &Transaction, checked: 
 /// version and architecture. Used after the download and again by the helper.
 #[cfg(windows)]
 pub fn verify_package_file(cfg: &Config, path: &Path, package: &crate::catalog::Package) -> Result<(), String> {
-    let signer = crate::win::verify_authenticode(path).map_err(|e| format!("MSI signature: {e}"))?;
+    // A test stand without signing: an unsigned MSI passes, a signed one is still checked.
+    if cfg.allow_unsigned && cfg.test {
+        match crate::win::authenticode_if_signed(path).map_err(|e| format!("MSI signature: {e}"))? {
+            Some(signer) => check_publisher(cfg, &signer)?,
+            None => log::warn!("update test stand: accepting an unsigned MSI"),
+        }
+    } else {
+        let signer = crate::win::verify_authenticode(path).map_err(|e| format!("MSI signature: {e}"))?;
+        check_publisher(cfg, &signer)?;
+    }
+    check_msi_tables(path, package)
+}
+
+#[cfg(windows)]
+fn check_publisher(cfg: &Config, signer: &crate::win::Signer) -> Result<(), String> {
     let allowed = cfg
         .publishers
         .iter()
@@ -369,6 +383,11 @@ pub fn verify_package_file(cfg: &Config, path: &Path, package: &crate::catalog::
     if !allowed {
         return Err(format!("MSI is signed by `{}` ({}), not an allowed publisher", signer.subject, signer.cert_sha256));
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn check_msi_tables(path: &Path, package: &crate::catalog::Package) -> Result<(), String> {
     let info = crate::win::msi_info(path)?;
     if crate::catalog::normalize_guid(&info.upgrade_code).as_deref() != Some(package.upgrade_code.as_str()) {
         return Err(format!("MSI UpgradeCode {} differs from the catalog", info.upgrade_code));

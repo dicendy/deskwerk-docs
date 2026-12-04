@@ -74,6 +74,11 @@ checks (developer builds). A release build must not carry a test configuration:
 }
 ```
 
+A local test stand sets `"test": true` and may add `"allowUnsigned": true` while there is no
+signing certificate yet: the client then accepts an MSI without any Authenticode signature (a
+signed MSI is still checked against `publishers`, which may stay empty). Everything else is
+checked as usual: the signed catalog, size, SHA-256 and the MSI tables. A release build refuses both.
+
 ## Releasing
 
 1. Build and sign the exe, build the MSI, sign the MSI (with a timestamp). Hash after signing.

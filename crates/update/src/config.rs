@@ -35,6 +35,9 @@ pub struct Config {
     pub publishers: Vec<Publisher>,
     /// A local test stand's configuration; a release build refuses it.
     pub test: bool,
+    /// Test stands only (`test` must be true): accept MSIs without an Authenticode signature,
+    /// for builds made before the signing certificate exists.
+    pub allow_unsigned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +95,11 @@ impl Config {
             }
             publishers.push(Publisher { subject, cert_sha256 });
         }
+        let test = j.get("test").and_then(Json::as_bool).unwrap_or(false);
+        let allow_unsigned = j.get("allowUnsigned").and_then(Json::as_bool).unwrap_or(false);
+        if allow_unsigned && !test {
+            return Err("config: `allowUnsigned` needs `test: true`".into());
+        }
         Ok(Config {
             product_id,
             app_name: s("appName")?,
@@ -103,7 +111,8 @@ impl Config {
             upgrade_codes,
             keys,
             publishers,
-            test: j.get("test").and_then(Json::as_bool).unwrap_or(false),
+            test,
+            allow_unsigned,
         })
     }
 
@@ -133,6 +142,9 @@ impl Config {
         }
         if self.keys.is_empty() {
             out.push("no catalog keys".into());
+        }
+        if self.allow_unsigned {
+            out.push("`allowUnsigned` is true".into());
         }
         if self.publishers.is_empty() {
             out.push("no MSI publishers".into());
@@ -185,8 +197,12 @@ pub(crate) mod tests {
     use super::Config;
 
     pub(crate) fn test_config() -> Config {
+        Config::parse(&test_config_text()).expect("test config")
+    }
+
+    fn test_config_text() -> String {
         let pem = include_str!("../tests/data/test-key.pub.pem");
-        let text = serde_json::json!({
+        serde_json::json!({
             "productId": "pro.winapps.deskwerk.test",
             "appName": "Deskwerk Test",
             "exeName": "deskwerk-test.exe",
@@ -199,8 +215,7 @@ pub(crate) mod tests {
             "publishers": [ { "subject": "Deskwerk Test Signing" } ],
             "test": true
         })
-        .to_string();
-        Config::parse(&text).expect("test config")
+        .to_string()
     }
 
     #[test]
@@ -211,6 +226,22 @@ pub(crate) mod tests {
         let problems = c.release_problems();
         assert!(problems.iter().any(|p| p.contains("placeholder")), "{problems:?}");
         assert!(problems.iter().any(|p| p.contains("test")), "{problems:?}");
+    }
+
+    #[test]
+    fn allows_unsigned_msis_only_on_a_test_stand() {
+        let base = || {
+            let mut v: serde_json::Value = serde_json::from_str(&test_config_text()).unwrap();
+            v["allowUnsigned"] = true.into();
+            v
+        };
+        let c = Config::parse(&base().to_string()).expect("test stand");
+        assert!(c.allow_unsigned);
+        assert!(c.release_problems().iter().any(|p| p.contains("allowUnsigned")));
+        let mut v = base();
+        v["test"] = false.into();
+        assert!(Config::parse(&v.to_string()).is_err());
+        assert!(!test_config().allow_unsigned);
     }
 
     #[test]

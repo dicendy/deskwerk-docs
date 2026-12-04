@@ -188,6 +188,23 @@ pub struct Signer {
 /// WinVerifyTrust on a file, no UI, revocation checked for the chain except the root; then the
 /// leaf certificate of the first signer.
 pub fn verify_authenticode(path: &Path) -> Result<Signer, String> {
+    verify(path).map_err(trust_error)?
+}
+
+/// Like [`verify_authenticode`], but a file without any signature is `Ok(None)`. A signature that
+/// is present but bad is still an error.
+pub fn authenticode_if_signed(path: &Path) -> Result<Option<Signer>, String> {
+    match verify(path) {
+        Err(status) if status as u32 == TRUST_E_NOSIGNATURE => Ok(None),
+        Err(status) => Err(trust_error(status)),
+        Ok(signer) => signer.map(Some),
+    }
+}
+
+const TRUST_E_NOSIGNATURE: u32 = 0x800B0100;
+
+/// The WinVerifyTrust status if it is not success, else the signer lookup.
+fn verify(path: &Path) -> Result<Result<Signer, String>, i32> {
     let p = wide(path.as_os_str());
     let mut file = WINTRUST_FILE_INFO {
         cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -207,7 +224,7 @@ pub fn verify_authenticode(path: &Path) -> Result<Signer, String> {
     };
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
     let status = unsafe { WinVerifyTrust(std::ptr::null_mut(), &mut action, (&raw mut data).cast()) };
-    let signer = if status == 0 { signer_of(data.hWVTStateData) } else { Err(trust_error(status)) };
+    let signer = if status == 0 { Ok(signer_of(data.hWVTStateData)) } else { Err(status) };
     data.dwStateAction = WTD_STATEACTION_CLOSE;
     unsafe { WinVerifyTrust(std::ptr::null_mut(), &mut action, (&raw mut data).cast()) };
     signer
