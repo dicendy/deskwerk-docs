@@ -222,6 +222,7 @@ impl<'a> Exempt<'a> {
             || is_shortcut()
             || self.body.contains(plain)
             || self.names.contains(plain)
+            || update_window_text(plain) // crates/update draws its window in its own languages
             || self.math.contains(plain) // the Equation tab's `lim\below(n→∞)`-style placeholders
             || plain.starts_with('@') // contributor handles
             || plain.starts_with("Style") || plain.starts_with("Table Style ") // a new style's default name
@@ -242,6 +243,44 @@ fn math_placeholders_are_exact_math_input_only() {
     assert!(set.contains("\\sum_(i=1)^n"), "the Equation button picture");
     assert!(set.contains("\\complement"), "a symbol tile's fallback");
     assert!(!set.contains("Translate"), "ordinary interface wording is not exempt");
+}
+
+/// Text of the update window (Help › Check for Updates): `deskwerk-update` translates it itself
+/// (en, ru, de, fr), so it never goes through `tl!`. A template's `{placeholders}` match anything.
+fn update_window_text(plain: &str) -> bool {
+    deskwerk_update::text::texts("en").all().iter().any(|t| matches_template(t, plain))
+}
+
+fn matches_template(template: &str, text: &str) -> bool {
+    let mut parts = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else { break };
+        parts.push(&rest[..open]);
+        rest = &rest[open + close + 1..];
+    }
+    parts.push(rest);
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if parts.len() == 1 {
+        return text == first;
+    }
+    let Some(mut tail) = text.strip_prefix(first) else { return false };
+    for part in &parts[1..parts.len() - 1] {
+        match tail.find(part) {
+            Some(at) => tail = &tail[at + part.len()..],
+            None => return false,
+        }
+    }
+    tail.ends_with(last)
+}
+
+#[test]
+fn update_window_templates_match_filled_texts() {
+    assert!(update_window_text("Updates") && update_window_text("Close"));
+    assert!(update_window_text("This build of  does not check for updates."));
+    assert!(update_window_text("Deskwerk Docs 1.2.3 is the latest version."));
+    assert!(!update_window_text("This build of Docs checks for updates."));
+    assert!(!update_window_text("Translate"));
 }
 
 /// Fails on interface text drawn without going through the catalog, listed per UI state, and

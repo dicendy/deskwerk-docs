@@ -42,6 +42,52 @@ pub struct Texts {
     pub details: &'static str,
 }
 
+impl Texts {
+    /// Every text, as templates with their `{placeholders}` (the apps' interface audits).
+    pub fn all(&self) -> [&'static str; 38] {
+        [
+            self.title,
+            self.checking,
+            self.up_to_date,
+            self.available,
+            self.you_have,
+            self.whats_new,
+            self.mandatory,
+            self.download_install,
+            self.later,
+            self.close,
+            self.retry,
+            self.cancel,
+            self.hide,
+            self.downloading,
+            self.verifying,
+            self.ready,
+            self.install_now,
+            self.busy_work,
+            self.auto_install,
+            self.installing,
+            self.incompatible,
+            self.network,
+            self.rejected,
+            self.download_failed,
+            self.package_failed,
+            self.handoff_failed,
+            self.healthy,
+            self.reboot,
+            self.cancelled,
+            self.busy_installer,
+            self.refused,
+            self.install_failed,
+            self.launch_failed,
+            self.log,
+            self.not_configured,
+            self.unsupported,
+            self.not_installed,
+            self.details,
+        ]
+    }
+}
+
 const EN: Texts = Texts {
     title: "Updates",
     checking: "Checking for updates…",
