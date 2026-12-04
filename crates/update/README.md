@@ -74,10 +74,12 @@ checks (developer builds). A release build must not carry a test configuration:
 }
 ```
 
-A local test stand sets `"test": true` and may add `"allowUnsigned": true` while there is no
-signing certificate yet: the client then accepts an MSI without any Authenticode signature (a
-signed MSI is still checked against `publishers`, which may stay empty). Everything else is
-checked as usual: the signed catalog, size, SHA-256 and the MSI tables. A release build refuses both.
+`"allowUnsigned": true` is for products that ship unsigned MSIs (the signed one is the outer
+installer that first installs them): the client then accepts an MSI without an Authenticode
+signature, and `publishers` may be empty. What runs is still decided by the signed catalog: the
+MSI's size and SHA-256 in it, then its MSI tables. An MSI that does carry a signature must have a
+valid one, from one of `publishers` when any are listed. A local test stand sets `"test": true`,
+which a release build refuses.
 
 ## Releasing
 

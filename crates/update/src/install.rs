@@ -361,11 +361,13 @@ fn check_msi(cfg: &Config, held: &mut std::fs::File, tx: &Transaction, checked: 
 /// version and architecture. Used after the download and again by the helper.
 #[cfg(windows)]
 pub fn verify_package_file(cfg: &Config, path: &Path, package: &crate::catalog::Package) -> Result<(), String> {
-    // A test stand without signing: an unsigned MSI passes, a signed one is still checked.
-    if cfg.allow_unsigned && cfg.test {
+    // Unsigned MSIs allowed: the signed catalog's SHA-256 is the check. A signature that is
+    // there must still be valid, and from an allowed publisher when publishers are listed.
+    if cfg.allow_unsigned {
         match crate::win::authenticode_if_signed(path).map_err(|e| format!("MSI signature: {e}"))? {
-            Some(signer) => check_publisher(cfg, &signer)?,
-            None => log::warn!("update test stand: accepting an unsigned MSI"),
+            Some(signer) if !cfg.publishers.is_empty() => check_publisher(cfg, &signer)?,
+            Some(_) => {}
+            None => log::info!("update: the MSI is unsigned, as the configuration allows"),
         }
     } else {
         let signer = crate::win::verify_authenticode(path).map_err(|e| format!("MSI signature: {e}"))?;

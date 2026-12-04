@@ -35,8 +35,9 @@ pub struct Config {
     pub publishers: Vec<Publisher>,
     /// A local test stand's configuration; a release build refuses it.
     pub test: bool,
-    /// Test stands only (`test` must be true): accept MSIs without an Authenticode signature,
-    /// for builds made before the signing certificate exists.
+    /// Accept MSIs without an Authenticode signature (the product ships unsigned MSIs). The
+    /// signed catalog and the MSI's SHA-256 in it still decide what runs. A signed MSI must still
+    /// carry a valid signature, from one of `publishers` when that list is not empty.
     pub allow_unsigned: bool,
 }
 
@@ -97,9 +98,6 @@ impl Config {
         }
         let test = j.get("test").and_then(Json::as_bool).unwrap_or(false);
         let allow_unsigned = j.get("allowUnsigned").and_then(Json::as_bool).unwrap_or(false);
-        if allow_unsigned && !test {
-            return Err("config: `allowUnsigned` needs `test: true`".into());
-        }
         Ok(Config {
             product_id,
             app_name: s("appName")?,
@@ -143,10 +141,7 @@ impl Config {
         if self.keys.is_empty() {
             out.push("no catalog keys".into());
         }
-        if self.allow_unsigned {
-            out.push("`allowUnsigned` is true".into());
-        }
-        if self.publishers.is_empty() {
+        if self.publishers.is_empty() && !self.allow_unsigned {
             out.push("no MSI publishers".into());
         }
         out
@@ -229,18 +224,22 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn allows_unsigned_msis_only_on_a_test_stand() {
+    fn a_release_may_allow_unsigned_msis_without_publishers() {
         let base = || {
             let mut v: serde_json::Value = serde_json::from_str(&test_config_text()).unwrap();
             v["allowUnsigned"] = true.into();
+            v["publishers"] = serde_json::json!([]);
+            v["test"] = false.into();
+            v["baseUrl"] = "https://updates.winapps.pro/pro.winapps.deskwerk.test/".into();
             v
         };
-        let c = Config::parse(&base().to_string()).expect("test stand");
+        let c = Config::parse(&base().to_string()).expect("unsigned release");
         assert!(c.allow_unsigned);
-        assert!(c.release_problems().iter().any(|p| p.contains("allowUnsigned")));
+        assert_eq!(c.release_problems(), Vec::<String>::new());
         let mut v = base();
-        v["test"] = false.into();
-        assert!(Config::parse(&v.to_string()).is_err());
+        v["allowUnsigned"] = false.into();
+        let c = Config::parse(&v.to_string()).expect("signed release without publishers");
+        assert!(c.release_problems().iter().any(|p| p.contains("publishers")));
         assert!(!test_config().allow_unsigned);
     }
 

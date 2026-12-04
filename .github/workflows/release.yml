@@ -182,7 +182,8 @@ jobs:
 
       # The public update configuration (crates/update/README.md) from the repository variable
       # DESKWERK_UPDATE_CONFIG_JSON. Without it the release never checks for updates; with it, a
-      # test configuration (localhost, `test: true`, no keys or publishers) fails the release.
+      # test configuration (localhost, `test: true`, no keys, no publishers without `allowUnsigned`)
+      # fails the release.
       - name: Update configuration
         env:
           UPDATE_CONFIG_JSON: ${{ vars.DESKWERK_UPDATE_CONFIG_JSON }}

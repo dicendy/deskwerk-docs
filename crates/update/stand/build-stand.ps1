@@ -7,7 +7,7 @@
 .DESCRIPTION
   Run from the repository root on Windows, with everything packaging/windows/package.ps1 needs.
   The MSIs are unsigned unless sign.ps1 finds signing secrets; the stand configuration
-  (`test: true`, `allowUnsigned: true`) accepts that. It uses a fresh test catalog key and serves
+  (`allowUnsigned: true`) accepts that. It uses a fresh test catalog key and serves
   from https://localhost:5443/. Never ship these builds: their configuration is refused by the
   release workflow and they trust only the test key in the output.
 

@@ -63,6 +63,7 @@ uses the workflow's own `GITHUB_TOKEN`; no secret is needed for it.
 Installed MSIs update through `crates/update`: a signed catalog on Deskwerk's own HTTPS server
 offers the next full MSI (`crates/update/README.md` has the protocol and the release steps). A
 release checks for updates only when the repository variable `DESKWERK_UPDATE_CONFIG_JSON` holds
-the public update configuration; the Windows job refuses a test configuration. After the MSI is
-signed: `deskwerk-update-tool manifest`, `sign` (with the offline catalog key) and `verify`, then
-upload the MSI before `catalog.json`.
+the public update configuration; the Windows job refuses a test configuration. MSIs shipped
+unsigned (the signed outer installer installs them) need `"allowUnsigned": true` there. After the
+MSI is built (and signed, if it is): `deskwerk-update-tool manifest`, `sign` (with the offline
+catalog key) and `verify`, then upload the MSI before `catalog.json`.
