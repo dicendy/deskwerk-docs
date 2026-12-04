@@ -143,6 +143,26 @@ if ($LASTEXITCODE -ne 0) { throw "Compiled installer policy failed for $Msi." }
 Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
 & (Join-Path $PSScriptRoot 'sign.ps1') $Msi
 
+# ---- Setup.exe (WiX Burn) ----------------------------------------------------------------------
+# The graphical first-install wizard with the signed MSI inside (deskwerk-docs-setup.wxs). Burn's
+# engine is signed apart from the bundle, so Windows can check both the outer exe and the engine it
+# extracts to run maintenance. Not named Setup.exe: WiX refuses that name (WIX0388).
+$Setup = Join-Path $Dist "deskwerk-docs-setup-$Version-windows-$Arch.exe"
+$BurnWork = Join-Path $TargetDir "windows-package\burn-$Arch"
+Remove-Item -Recurse -Force $BurnWork -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $BurnWork | Out-Null
+$RawSetup = Join-Path $BurnWork 'setup-unsigned.exe'
+$Engine = Join-Path $BurnWork 'burn-engine.exe'
+Invoke-Native 'wix build (Setup.exe)' {
+  wix build (Join-Path $PSScriptRoot 'deskwerk-docs-setup.wxs') -arch $Arch -ext WixToolset.Bal.wixext `
+    -d "Version=$MsiVersion" -d "MsiPath=$((Resolve-Path $Msi).Path)" -d "IconPath=$(Join-Path $Root 'assets\app-icon\deskwerk-docs.ico')" `
+    -o $RawSetup
+}
+Invoke-Native 'wix burn detach' { wix burn detach $RawSetup -engine $Engine }
+& (Join-Path $PSScriptRoot 'sign.ps1') $Engine
+Invoke-Native 'wix burn reattach' { wix burn reattach $RawSetup -engine $Engine -o $Setup }
+& (Join-Path $PSScriptRoot 'sign.ps1') $Setup
+
 # ---- portable zip ------------------------------------------------------------------------------
 $Portable = Join-Path $TargetDir "windows-package\deskwerk-docs-$Version-windows-$Arch-portable"
 Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
@@ -172,4 +192,4 @@ if ($Arch -ne 'arm64' -or $HostArch -eq 'arm64') {
 } else {
   Write-Output "skipping deskwerk-docs-cli --version: an $Arch build doesn't run on this $HostArch machine"
 }
-Get-Item $Msi, $Zip | Format-Table Name, Length
+Get-Item $Msi, $Setup, $Zip | Format-Table Name, Length

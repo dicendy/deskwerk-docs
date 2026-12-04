@@ -109,6 +109,9 @@ struct Install {
     windows_build: u32,
 }
 
+/// Asks the UI for a repaint from the worker thread.
+pub type Repaint = Arc<dyn Fn() + Send + Sync>;
+
 pub struct Updater {
     cfg: Option<Arc<Config>>,
     dir: Option<PathBuf>,
@@ -118,7 +121,7 @@ pub struct Updater {
     progress: Arc<AtomicU64>,
     cancel: Arc<AtomicBool>,
     startup_at: Option<Instant>,
-    repaint: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    repaint: Arc<Mutex<Option<Repaint>>>,
     #[cfg(feature = "egui")]
     pub(crate) ui: crate::ui::UiState,
 }
@@ -200,7 +203,7 @@ impl Updater {
     }
 
     /// Wakes the UI when background work changes the status.
-    pub fn set_repaint(&self, f: Arc<dyn Fn() + Send + Sync>) {
+    pub fn set_repaint(&self, f: Repaint) {
         *lock(&self.repaint) = Some(f);
     }
 
@@ -289,7 +292,7 @@ impl Updater {
         lock(&self.shared).busy
     }
 
-    fn set(shared: &Mutex<Shared>, repaint: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>, status: Status) {
+    fn set(shared: &Mutex<Shared>, repaint: &Mutex<Option<Repaint>>, status: Status) {
         lock(shared).status = status;
         if let Some(f) = lock(repaint).clone() {
             f();
@@ -563,7 +566,7 @@ fn download(
     offer: Offer,
     install: &Install,
     shared: &Mutex<Shared>,
-    repaint: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    repaint: &Mutex<Option<Repaint>>,
     progress: &AtomicU64,
     cancel: &AtomicBool,
 ) {

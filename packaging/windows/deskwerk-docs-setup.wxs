@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup.exe: a WiX Burn bundle with the standard wizard around the full MSI, for the first
+     install. The MSI stays the visible product (Visible, Permanent): updates replace it with the
+     next full MSI, and Apps & features removes it. The bundle has no entry of its own to modify or
+     remove. Built by package.ps1 after the MSI is signed. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle Name="Deskwerk Docs" Manufacturer="Deskwerk" Version="$(var.Version)" UpgradeCode="7FDE6787-6BC3-458E-9B6D-64B2C1905840"
+          IconSourceFile="$(var.IconPath)" DisableModify="yes" DisableRemove="yes">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="" ShowVersion="yes" />
+    </BootstrapperApplication>
+    <Chain>
+      <MsiPackage SourceFile="$(var.MsiPath)" Compressed="yes" Permanent="yes" Visible="yes" Vital="yes" />
+    </Chain>
+  </Bundle>
+</Wix>

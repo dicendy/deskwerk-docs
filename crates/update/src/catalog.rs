@@ -509,7 +509,8 @@ mod tests {
 
     #[test]
     fn every_broken_rule_rejects_the_catalog() {
-        let cases: &[(&str, fn(&Rejected) -> bool)] = &[
+        type Case = (&'static str, fn(&Rejected) -> bool);
+        let cases: &[Case] = &[
             ("wrong-product", |r| matches!(r, Rejected::WrongProduct(_))),
             ("wrong-channel", |r| matches!(r, Rejected::WrongChannel(_))),
             ("unknown-key", |r| matches!(r, Rejected::UnknownKey(_))),
