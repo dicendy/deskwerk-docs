@@ -153,8 +153,13 @@ Remove-Item -Recurse -Force $BurnWork -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $BurnWork | Out-Null
 $RawSetup = Join-Path $BurnWork 'setup-unsigned.exe'
 $Engine = Join-Path $BurnWork 'burn-engine.exe'
+# WiX 5's WixToolset.Bal.wixext package holds WixToolset.BootstrapperApplications.wixext.dll, which
+# `-ext WixToolset.Bal.wixext` does not find by name (WIX0144): pass the dll of the cached extension.
+$BalExt = Get-ChildItem (Join-Path $HOME '.wix\extensions\WixToolset.Bal.wixext') -Recurse -Filter '*.wixext.dll' -ErrorAction SilentlyContinue |
+  Sort-Object FullName -Descending | Select-Object -First 1
+if (-not $BalExt) { throw 'WiX Bal extension missing: wix extension add -g WixToolset.Bal.wixext/5.0.2' }
 Invoke-Native 'wix build (Setup.exe)' {
-  wix build (Join-Path $PSScriptRoot 'deskwerk-docs-setup.wxs') -arch $Arch -ext WixToolset.Bal.wixext `
+  wix build (Join-Path $PSScriptRoot 'deskwerk-docs-setup.wxs') -arch $Arch -ext $BalExt.FullName `
     -d "Version=$MsiVersion" -d "MsiPath=$((Resolve-Path $Msi).Path)" -d "IconPath=$(Join-Path $Root 'assets\app-icon\deskwerk-docs.ico')" `
     -o $RawSetup
 }
