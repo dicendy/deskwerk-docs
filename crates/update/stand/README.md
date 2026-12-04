@@ -24,7 +24,7 @@ Copy a catalog over `server\<productId>\pilot\catalog.json`, then *Check for upd
 - `01-optional`: 0.90.2 is offered. Install it: the app closes, the MSI runs, 0.90.2 starts.
 - `02-rollback`: an older releaseId: refused, nothing is offered.
 - `03-wrong-key`: signed with an untrusted key: refused.
-- `04-wrong-hash`: the URL serves another MSI: the download is refused, nothing runs.
+- `04-wrong-hash`: the URL serves the MSI with one byte changed: the download is refused, nothing runs.
 - `05-mandatory`: 0.90.3 is required; the dialog has no *Later*.
 
 The client's state and logs: `%LOCALAPPDATA%\Deskwerk\Updates\<productId>\` (trust state,

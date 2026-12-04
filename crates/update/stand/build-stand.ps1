@@ -140,10 +140,12 @@ $c01 = New-Catalog '01-optional' 10 $v2 $Msis[$v2] (Url $v2)
 New-Catalog '02-rollback' 5 $v2 $Msis[$v2] (Url $v2) | Out-Null
 # 03: signed with a key the app does not trust (same key id): refused.
 New-Catalog '03-wrong-key' 11 $v3 $Msis[$v3] (Url $v3) -Key (Join-Path $Keys 'wrong.p8.pem') | Out-Null
-# 04: the URL serves a different MSI than the catalog's hash: the download is refused.
+# 04: the URL serves an MSI of the right size with one byte changed: the hash check refuses it.
 $wrong = Join-Path $Server "packages\$v3-wrong"
 New-Item -ItemType Directory -Force -Path $wrong | Out-Null
-Copy-Item $Msis[$v2] (Join-Path $wrong (Split-Path -Leaf $Msis[$v3]))
+$bytes = [IO.File]::ReadAllBytes($Msis[$v3])
+$bytes[[int]($bytes.Length / 2)] = $bytes[[int]($bytes.Length / 2)] -bxor 0xFF
+[IO.File]::WriteAllBytes((Join-Path $wrong (Split-Path -Leaf $Msis[$v3])), $bytes)
 New-Catalog '04-wrong-hash' 12 $v3 $Msis[$v3] ("packages/$v3-wrong/" + (Split-Path -Leaf $Msis[$v3])) | Out-Null
 # 05: a mandatory update to the third version.
 New-Catalog '05-mandatory' 13 $v3 $Msis[$v3] (Url $v3) @('--mandatory', 'en=This test update is required.', '--mandatory', 'ru=Это тестовое обновление обязательно.') | Out-Null

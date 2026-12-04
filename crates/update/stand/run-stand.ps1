@@ -15,6 +15,7 @@
     04 wrong hash offered, the download is refused
     05 mandatory  downloaded on its own after the check, installed
     setup         Setup.exe of the first version (quiet), then an update over it, uninstall
+    machine       the first version for everyone (ALLUSERS=1), updated in place
 
   Every selftest report, the helper and msiexec logs and summary.txt go to -Results. The exit
   code is the number of failed checks.
@@ -59,16 +60,21 @@ function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
 }
 
 # ---- what Windows has registered ---------------------------------------------------------------
-function Get-Installed {
-  $keys = @(
-    @{ Scope = 'user'; Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' },
-    @{ Scope = 'machine'; Path = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' },
-    @{ Scope = 'machine'; Path = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' }
-  )
-  foreach ($k in $keys) {
-    Get-ItemProperty $k.Path -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $Name -and $_.PSChildName -match '^\{' } |
-      ForEach-Object { [pscustomobject]@{ Scope = $k.Scope; Version = $_.DisplayVersion; ProductCode = $_.PSChildName } }
+# Products of the family as Windows lists them in Apps. The Uninstall entry of a per-user MSI is
+# under HKLM too, so the scope comes from the install folder the MSI registers (InstallDir).
+function Get-InstallScope {
+  foreach ($h in @(@{ Scope = 'user'; Hive = 'HKCU:' }, @{ Scope = 'machine'; Hive = 'HKLM:' })) {
+    $dir = (Get-ItemProperty "$($h.Hive)\$InstallDirKey" -Name InstallDir -ErrorAction SilentlyContinue).InstallDir
+    if ($dir -and (Test-Path (Join-Path $dir $Exe))) { return $h.Scope }
   }
+  return 'none'
+}
+function Get-Installed {
+  $scope = Get-InstallScope
+  $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $Name -and $_.PSChildName -match '^\{' } |
+    ForEach-Object { [pscustomobject]@{ Scope = $scope; Version = $_.DisplayVersion; ProductCode = $_.PSChildName } }
 }
 function Get-InstalledExe {
   foreach ($hive in 'HKCU:', 'HKLM:') {
@@ -168,7 +174,7 @@ try {
   Note "-- install $v1 (MSI, quiet, this user)"
   $i = Start-Process msiexec.exe -ArgumentList '/i', "`"$($Msi[$v1])`"", '/qn', '/norestart', '/L*v', "`"$(Join-Path $Results "install-$v1.log")`"" -Wait -PassThru
   $inst = @(Get-Installed)
-  Check "install $v1" ($i.ExitCode -eq 0 -and $inst.Count -eq 1 -and $inst[0].Version -eq $v1) "exit code $($i.ExitCode); $(Describe-Installed)"
+  Check "install $v1 for this user" ($i.ExitCode -eq 0 -and $inst.Count -eq 1 -and $inst[0].Version -eq $v1 -and $inst[0].Scope -eq 'user') "exit code $($i.ExitCode); $(Describe-Installed); $(Get-InstalledExe)"
 
   # ---- 01: optional update, installed by the helper ------------------------------------------
   Use-Catalog '01-optional.json'
@@ -199,7 +205,7 @@ try {
   $r = Invoke-Selftest '04-download' 'download'
   Check "04: $v3 offered" ((Step $r 'check').status -eq 'available')
   $s = Step $r 'download'
-  Check '04: the download is refused' ($s.status -eq 'failed' -and $s.failure -eq 'download') $s.message
+  Check '04: the download is refused by its SHA-256' ($s.status -eq 'failed' -and $s.failure -eq 'download' -and $s.message -match 'SHA-256') $s.message
   Check "04: still $v2" (((@(Get-Installed) | ForEach-Object Version) -join ',') -eq $v2) (Describe-Installed)
 
   # ---- 05: mandatory ---------------------------------------------------------------------------
@@ -238,6 +244,24 @@ try {
     Check "after Setup.exe: one registration, $v3" ($inst.Count -eq 1 -and $inst[0].Version -eq $v3) (Describe-Installed)
   } else {
     Check 'after Setup.exe: handed to the helper' $false
+  }
+  # ---- for everyone: MSI with ALLUSERS=1, the helper updates it in place ---------------------
+  Uninstall-All
+  Remove-Item -Recurse -Force $StateDir -ErrorAction SilentlyContinue
+  Note "-- install $v1 (MSI, quiet, ALLUSERS=1)"
+  $i = Start-Process msiexec.exe -ArgumentList '/i', "`"$($Msi[$v1])`"", '/qn', '/norestart', 'ALLUSERS=1', '/L*v', "`"$(Join-Path $Results "install-$v1-machine.log")`"" -Wait -PassThru
+  $inst = @(Get-Installed)
+  Check "install $v1 for everyone" ($i.ExitCode -eq 0 -and $inst.Count -eq 1 -and $inst[0].Version -eq $v1 -and $inst[0].Scope -eq 'machine') "exit code $($i.ExitCode); $(Describe-Installed); $(Get-InstalledExe)"
+  Use-Catalog '05-mandatory.json'
+  $r = Invoke-Selftest 'machine-update' 'install'
+  if ((Step $r 'install').status -eq 'installing') {
+    Wait-Helper 'machine'
+    $s = Step (Invoke-Selftest 'machine-after') 'start'
+    Check "for everyone: $v3 installed" ($s.status -eq 'finished' -and $s.result.outcome -eq 'healthy' -and $s.result.version -eq $v3) "$($s.result.outcome): $($s.result.message)"
+    $inst = @(Get-Installed)
+    Check "for everyone: one registration, $v3, still for everyone" ($inst.Count -eq 1 -and $inst[0].Version -eq $v3 -and $inst[0].Scope -eq 'machine') "$(Describe-Installed); $(Get-InstalledExe)"
+  } else {
+    Check 'for everyone: handed to the helper' $false
   }
   Uninstall-All
   Check 'final uninstall leaves no registration' (@(Get-Installed).Count -eq 0) (Describe-Installed)
