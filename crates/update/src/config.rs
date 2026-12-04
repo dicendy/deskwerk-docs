@@ -163,7 +163,7 @@ fn check_base_url(url: &str) -> Result<(), String> {
     let rest = url.strip_prefix("https://").ok_or("config: `baseUrl` must start with https://")?;
     let (authority, path) = rest.split_once('/').ok_or("config: `baseUrl` must end with /")?;
     let ok_authority = !authority.is_empty() && authority.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.:".contains(&b));
-    let ok_path = url.ends_with('/') && path.split('/').filter(|s| !s.is_empty()).all(crate::catalog::valid_segment) && !path.contains("//");
+    let ok_path = url.ends_with('/') && path.split('/').filter(|s| !s.is_empty()).all(crate::catalog::valid_segment) && !rest.contains("//");
     if ok_authority && ok_path { Ok(()) } else { Err(format!("config: bad `baseUrl` {url}")) }
 }
 

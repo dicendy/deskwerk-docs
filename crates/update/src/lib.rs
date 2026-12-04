@@ -11,6 +11,10 @@
 //!    [`ui::UiAction::CloseForInstall`] the app closes without asking anything.
 //! 4. Help › Check for Updates calls [`Updater::check_now`].
 
+// Windows-only in practice (the apps never build it for wasm), so the clock is always there; Sheets'
+// clippy.toml bans `Instant::now` for its wasm build.
+#![allow(clippy::disallowed_methods)]
+
 pub mod catalog;
 pub mod config;
 pub mod install;
