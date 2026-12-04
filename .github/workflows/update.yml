@@ -3,6 +3,9 @@ name: Update client
 # deskwerk-update (crates/update): its tests on Linux and Windows, and on demand the local test
 # stand's files (two signed test MSIs, the test signing certificate, a signed test catalog).
 on:
+  push:
+    branches: [update-msi]
+    paths: [crates/update/**, .github/workflows/update.yml, Cargo.toml]
   workflow_dispatch:
     inputs:
       stand:
