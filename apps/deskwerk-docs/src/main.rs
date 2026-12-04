@@ -458,7 +458,7 @@ fn main() -> eframe::Result {
     // Windows: the update helper is a copy of this program (`--deskwerk-update-apply`), and a
     // newly installed version confirms its start to the helper that launched it.
     #[cfg(windows)]
-    if let Some(code) = deskwerk_update::early_init() {
+    if let Some(code) = deskwerk_update::early_init(env!("CARGO_PKG_VERSION")) {
         std::process::exit(code);
     }
     // Linux: before anything reads another program's AppImage variables, or a thread starts (#5653).

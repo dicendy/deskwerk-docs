@@ -79,7 +79,8 @@ installer that first installs them): the client then accepts an MSI without an A
 signature, and `publishers` may be empty. What runs is still decided by the signed catalog: the
 MSI's size and SHA-256 in it, then its MSI tables. An MSI that does carry a signature must have a
 valid one, from one of `publishers` when any are listed. A local test stand sets `"test": true`,
-which a release build refuses.
+which a release build refuses; only such a build has the windowless
+`--deskwerk-update-selftest` mode the automated stand drives (`stand/README.md`).
 
 ## Releasing
 

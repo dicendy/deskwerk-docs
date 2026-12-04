@@ -12,8 +12,8 @@ configuration in `config.json`: `baseUrl` `https://localhost:5443/<productId>/`,
 
 1. A certificate for `localhost` that the machine trusts (a test root in CurrentUser\Root, removed
    afterwards), its PEM certificate and key for the server.
-2. `python local-update-server.py --root server --cert localhost.pem --key localhost.key --port 5443`
-   (the server script of the hand-over kit: loopback only, no listing, `no-cache` for catalogs).
+2. `python -I serve.py --root server --cert localhost.pem --key localhost.key --port 5443`
+   (loopback only, no listing, `no-cache` for catalogs; the PEM has the certificate, then its CA).
 3. Install 0.90.1 with `setup\deskwerk-<app>-setup-0.90.1-windows-x64.exe` (or the MSI) and start it.
 
 ## Scenarios
@@ -29,3 +29,17 @@ Copy a catalog over `server\<productId>\pilot\catalog.json`, then *Check for upd
 
 The client's state and logs: `%LOCALAPPDATA%\Deskwerk\Updates\<productId>\` (trust state,
 staging, `last-result.json`, the `msiexec` log).
+
+## Without anyone at the screen
+
+`run-stand.ps1 -App docs|sheets` runs all of the above on a throwaway Windows machine (CI: the
+`Scenarios` step after the build, results in the `update-stand-results` artifact). Never on a
+person's computer: it trusts a test CA in the machine's root store for the run, installs and
+uninstalls the app and deletes the client's state.
+
+It drives the installed app with `--deskwerk-update-selftest <report.json> check|download|install`
+(test builds only, `src/selftest.rs`): the same check, download and hand-over to the helper as the
+dialog, with every status in the report. The version the helper starts confirms and exits without a
+window, and the next run reports the helper's result. On top of the five catalogs it installs the
+first version with its Setup.exe (`/quiet`), updates over it and uninstalls. `summary.txt` lists
+every check; the exit code is the number of failed ones.

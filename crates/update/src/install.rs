@@ -21,13 +21,17 @@ pub const PARENT_TIMEOUT_MS: u32 = 120_000;
 
 static CONFIRM_TX: OnceLock<Option<String>> = OnceLock::new();
 
-/// Call first thing in `main`, before any thread starts. In helper mode it does the whole
-/// installation and returns the process exit code; otherwise it notes whether this launch was
-/// started by the helper and returns `None`.
-pub fn early_init() -> Option<i32> {
+/// Call first thing in `main`, before any thread starts, with the app's Cargo version. In
+/// helper mode it does the whole installation and returns the process exit code (likewise a
+/// test build's selftest, `selftest.rs`); otherwise it notes whether this launch was started by
+/// the helper and returns `None`.
+pub fn early_init(app_version: &str) -> Option<i32> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if args.get(1).is_some_and(|a| a == HELPER_FLAG) {
         return Some(helper_main(&args[2..]));
+    }
+    if args.get(1).is_some_and(|a| a == crate::selftest::SELFTEST_FLAG) {
+        return Some(crate::selftest::run(&args[2..], app_version));
     }
     let tx = std::env::var(CONFIRM_ENV).ok().filter(|t| valid_tx_id(t));
     if std::env::var_os(CONFIRM_ENV).is_some() {
@@ -37,7 +41,14 @@ pub fn early_init() -> Option<i32> {
             std::env::remove_var(CONFIRM_ENV)
         };
     }
+    let headless = std::env::var_os(crate::selftest::SELFTEST_ENV).is_some() && tx.is_some();
     let _ = CONFIRM_TX.set(tx);
+    // Started by the helper during a selftest: confirm and exit, no window.
+    if headless && let Some(cfg) = crate::selftest::test_config() {
+        let version = crate::version::Version::from_cargo(app_version).map_or_else(|| app_version.to_owned(), |v| v.to_string());
+        confirm_ready(&cfg, &version);
+        return Some(0);
+    }
     None
 }
 

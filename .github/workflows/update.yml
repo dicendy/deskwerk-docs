@@ -2,7 +2,8 @@ name: Update client
 
 # deskwerk-update (crates/update): its tests on Linux and Windows, and on demand the local test
 # stand's files (crates/update/stand: three unsigned test builds, MSI and Setup.exe, and signed
-# test catalogs). The stand runs by hand or on a push whose commit message has `[stand]`.
+# test catalogs), then its scenarios on the runner (run-stand.ps1). The stand runs by hand or on a
+# push whose commit message has `[stand]`.
 on:
   push:
     branches: [update-msi]
@@ -127,3 +128,12 @@ jobs:
           path: dist/stand
           if-no-files-found: error
           retention-days: 7
+      # The runner is a throwaway machine: install, update and uninstall for real (run-stand.ps1).
+      - name: Scenarios
+        run: pwsh -NoProfile -File crates/update/stand/run-stand.ps1 -App docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-stand-results
+          path: dist/stand-results
+          retention-days: 14
