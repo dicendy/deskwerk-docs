@@ -179,6 +179,20 @@ jobs:
         if: env.WINDOWS_CERTIFICATE == '' && env.AZURE_CLIENT_SECRET == ''
         run: echo "::warning::No Windows signing secrets; the MSI and exes are unsigned."
 
+      # The public update configuration (crates/update/README.md) from the repository variable
+      # DESKWERK_UPDATE_CONFIG_JSON. Without it the release never checks for updates; with it, a
+      # test configuration (localhost, `test: true`, no keys or publishers) fails the release.
+      - name: Update configuration
+        env:
+          UPDATE_CONFIG_JSON: ${{ vars.DESKWERK_UPDATE_CONFIG_JSON }}
+        run: |
+          if (-not $env:UPDATE_CONFIG_JSON) { Write-Output '::warning::No DESKWERK_UPDATE_CONFIG_JSON: this release never checks for updates.'; exit 0 }
+          $path = Join-Path $env:RUNNER_TEMP 'deskwerk-update.json'
+          [IO.File]::WriteAllText($path, $env:UPDATE_CONFIG_JSON)
+          cargo run --locked --quiet -p deskwerk-update --bin deskwerk-update-tool -- check-config $path --release
+          if ($LASTEXITCODE -ne 0) { throw 'The update configuration is not fit for a release.' }
+          "DESKWERK_UPDATE_CONFIG=$path" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Package
         run: pwsh -NoProfile -File packaging/windows/package.ps1 -Arch x64
 

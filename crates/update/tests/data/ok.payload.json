@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "productId": "pro.winapps.deskwerk.test",
+  "channel": "pilot",
+  "releaseId": 5,
+  "publishedAt": "2026-12-01T09:00:00Z",
+  "expiresAt": "2026-12-31T09:00:00Z",
+  "packages": [
+    {
+      "componentId": "app",
+      "version": "1.10.0",
+      "platform": "windows",
+      "architecture": "x64",
+      "format": "msi",
+      "url": "packages/app/1.10.0/deskwerk-test-1.10.0-windows-x64.msi",
+      "bytes": 1234,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "msi": {
+        "upgradeCode": "{78337589-0956-416B-B1C6-FA48562A3C8C}",
+        "productVersion": "1.10.0"
+      },
+      "notes": {
+        "ru": "Исправления",
+        "en": "Fixes"
+      }
+    },
+    {
+      "componentId": "app",
+      "version": "1.10.0",
+      "platform": "windows",
+      "architecture": "arm64",
+      "format": "msi",
+      "url": "packages/app/1.10.0/deskwerk-test-1.10.0-windows-arm64.msi",
+      "bytes": 1234,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "msi": {
+        "upgradeCode": "{78337589-0956-416B-B1C6-FA48562A3C8C}",
+        "productVersion": "1.10.0"
+      }
+    }
+  ]
+}

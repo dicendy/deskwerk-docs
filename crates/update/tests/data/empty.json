@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "keyId": "test-1",
+  "payloadBase64": "ewogICJzY2hlbWFWZXJzaW9uIjogMSwKICAicHJvZHVjdElkIjogInByby53aW5hcHBzLmRlc2t3ZXJrLnRlc3QiLAogICJjaGFubmVsIjogInBpbG90IiwKICAicmVsZWFzZUlkIjogNSwKICAicHVibGlzaGVkQXQiOiAiMjAyNi0xMi0wMVQwOTowMDowMFoiLAogICJleHBpcmVzQXQiOiAiMjAyNi0xMi0zMVQwOTowMDowMFoiLAogICJwYWNrYWdlcyI6IFtdCn0=",
+  "signatureBase64": "TOwxTFzm+MDSLjjSHFI5f3+Eqf7IYnIzC3xdRo2Uz/cPJjRrv6kyKEJsFejDBGrGkuuFlO4dVboD3i+I+gNtpA=="
+}

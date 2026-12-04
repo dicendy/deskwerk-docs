@@ -1,0 +1,85 @@
+name: Update client
+
+# deskwerk-update (crates/update): its tests on Linux and Windows, and on demand the local test
+# stand's files (two signed test MSIs, the test signing certificate, a signed test catalog).
+on:
+  workflow_dispatch:
+    inputs:
+      stand:
+        description: "Build the local test stand (two MSIs, catalogs)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUST_BACKTRACE: 1
+
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lockfile
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          cargo metadata --format-version 1 > /dev/null
+          git diff --stat -- Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lockfile
+          path: Cargo.lock
+
+  test:
+    needs: lock
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lockfile
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libgtk-3-dev libfontconfig1-dev libfreetype-dev
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update --component clippy --component rustfmt
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-update
+          cache-on-failure: true
+      - name: Format
+        run: cargo fmt -p deskwerk-update --check
+      - name: Clippy (update crate)
+        run: cargo clippy --locked -p deskwerk-update --all-targets --all-features -- -D warnings
+      - name: Tests (update crate)
+        run: cargo test --locked -p deskwerk-update --all-features
+      - name: Clippy (app)
+        run: cargo clippy --locked -p deskwerk-docs -p deskwerk-docs-ui-egui -p xtask --all-targets -- -D warnings
+      - name: Tests (update UI, layers)
+        run: |
+          cargo test --locked -p deskwerk-docs-ui-egui --lib updates_ui
+          cargo test --locked -p xtask layers

@@ -455,26 +455,21 @@ fn main() -> eframe::Result {
     if let Some(code) = print::isolated::helper_mode() {
         std::process::exit(code);
     }
-    // Windows: the update helper is a copy of this program started with `--finish-update`.
+    // Windows: the update helper is a copy of this program (`--deskwerk-update-apply`), and a
+    // newly installed version confirms its start to the helper that launched it.
     #[cfg(windows)]
-    if let Some(result) = craft_update::self_update::finish(&deskwerk_docs_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
-        std::process::exit(i32::from(result.is_err()));
+    if let Some(code) = deskwerk_update::early_init() {
+        std::process::exit(code);
     }
     // Linux: before anything reads another program's AppImage variables, or a thread starts (#5653).
     #[cfg(target_os = "linux")]
     let start_over_failed = appimage_env::drop_inherited();
-    // Still carrying them, this process must never update itself: the update would replace the
-    // other program's file.
-    #[cfg(target_os = "linux")]
-    let updates_unsafe = start_over_failed.is_some();
-    #[cfg(not(target_os = "linux"))]
-    let updates_unsafe = false;
     // First, so the panic hook and every start-up warning are recorded (`logging`).
     let logger = logging::install();
     logging::install_panic_hook();
     #[cfg(target_os = "linux")]
     if let Some(e) = start_over_failed {
-        log::error!("couldn't start again without another program's AppImage variables, so the self-update is off in this window: {e}");
+        log::error!("couldn't start again without another program's AppImage variables: {e}");
     }
     let mut control_port: Option<u16> = std::env::var("DESKWERK_DOCS_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut files = Vec::new();
@@ -599,12 +594,8 @@ fn main() -> eframe::Result {
             session.system_region = region;
             let mut app = WordApp::new(session, services(file_dialog, &cc.egui_ctx));
             load_prefs(&mut app);
-            // No check at start: Help › Check for Updates asks this fork's releases
-            // (dicendy/deskwerk-docs) only when the person chooses it. After the preferences, so
-            // the reason a refused check gives is in the interface language.
-            if updates_unsafe {
-                app.disable_self_update();
-            }
+            // Windows MSI installs check Deskwerk's update server 3–12 s after start (crates/update).
+            app.start_update_checks();
             load_user_dictionary(&mut app);
             // Language packs from the suite's font store; an Install click is the person's own.
             deskwerk_docs_engine::packs::use_font_store(true);

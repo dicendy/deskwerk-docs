@@ -21,7 +21,7 @@ export by `packaging/icons.sh <export-dir>`:
 - `assets/app-icon/document.ico` / `document.icns` / `document.svg`: the document icon of the Word,
   RTF and ODT types (Windows ProgIds, macOS `CFBundleTypeIconFile`).
 
-Still upstream's: the app colours, accent `#3f5fe0` (`UPDATE_APP` in `crates/ui-egui/src/lib.rs`)
+Still upstream's: the app colours, accent `#3f5fe0`
 and the metainfo `<branding>` colours `#b9c7f5` / `#2b47b5`. Linux ships no MIME-type icons: the
 types are the system's (`application/vnd.openxmlformats-…`), and an icon for them would change how
 every .docx looks, whichever app opens it.
@@ -70,11 +70,9 @@ every .docx looks, whichever app opens it.
 
 ## Updates
 
-- No startup update check. Help › Check for Updates… uses craft-update with `UPDATE_APP`
-  (`crates/ui-egui/src/lib.rs`): id `deskwerk-docs`, repo `dicendy/deskwerk-docs`, so it only
-  asks `https://api.github.com/repos/dicendy/deskwerk-docs/releases`. The AppImage update
-  information points at the same releases.
-- craft-update (storytold/craft-libs) still assumes upstream's conventions when it looks for an
-  installed copy to replace: upstream's MSI publisher and the `ai.storyteller.<id>` macOS
-  bundle id. So in-place install from the update prompt may not find Deskwerk installs and fall
-  back to a download. Fixing it needs a craft-update change (or disabling the menu item).
+- Updates go through `crates/update` (deskwerk-update, the same crate as in Deskwerk Sheets): a
+  signed catalog on Deskwerk's own HTTPS server, a full MSI, Windows Installer
+  (`crates/update/README.md`). Upstream's craft-update and its GitHub-releases self-update are
+  gone. A build checks only when it was built with `DESKWERK_UPDATE_CONFIG`; until the update
+  server, the catalog key and the signing certificate exist, releases carry no configuration
+  and never check. Linux and macOS packages update through their own channels.

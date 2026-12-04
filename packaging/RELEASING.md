@@ -57,3 +57,12 @@ Windows uses the `.pfx` when `WINDOWS_CERTIFICATE` is set, else Azure when all s
 set (`windows/sign.ps1`). macOS notarizes only with a certificate and all three `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID` (`macos/import-cert.sh`, `macos/package.sh`). The draft release
 uses the workflow's own `GITHUB_TOKEN`; no secret is needed for it.
+
+## Updates (Windows)
+
+Installed MSIs update through `crates/update`: a signed catalog on Deskwerk's own HTTPS server
+offers the next full MSI (`crates/update/README.md` has the protocol and the release steps). A
+release checks for updates only when the repository variable `DESKWERK_UPDATE_CONFIG_JSON` holds
+the public update configuration; the Windows job refuses a test configuration. After the MSI is
+signed: `deskwerk-update-tool manifest`, `sign` (with the offline catalog key) and `verify`, then
+upload the MSI before `catalog.json`.
