@@ -61,9 +61,14 @@ uses the workflow's own `GITHUB_TOKEN`; no secret is needed for it.
 ## Updates (Windows)
 
 Installed MSIs update through `crates/update`: a signed catalog on Deskwerk's own HTTPS server
-offers the next full MSI (`crates/update/README.md` has the protocol and the release steps). A
-release checks for updates only when the repository variable `DESKWERK_UPDATE_CONFIG_JSON` holds
-the public update configuration; the Windows job refuses a test configuration. MSIs shipped
-unsigned (the signed outer installer installs them) need `"allowUnsigned": true` there. After the
-MSI is built (and signed, if it is): `deskwerk-update-tool manifest`, `sign` (with the offline
-catalog key) and `verify`, then upload the MSI before `catalog.json`.
+offers the next full MSI (`crates/update/README.md` has the protocol). Every release embeds the
+public update configuration `windows/update-config.json` (server `https://docs.winapps.pro/updates/`,
+channel `stable`, catalog key `docs-1`, unsigned MSIs allowed: the signed outer installer installs
+them); the repository variable `DESKWERK_UPDATE_CONFIG_JSON` overrides it. The Windows job refuses
+a test configuration.
+
+With the secret `DESKWERK_UPDATE_KEY` (the catalog key, PKCS#8 PEM, kept offline too) the Windows
+job also signs a catalog offering the release (valid 365 days) and uploads the artifact
+`update-server`: `packages/<version>/<msi>` and `stable/catalog.json`. Publishing a release to
+installed apps = copying that folder onto the server's `updates/` folder, the MSI first. Re-sign
+the catalog before it expires, or the apps stop offering updates.

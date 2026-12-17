@@ -180,23 +180,62 @@ jobs:
         if: env.WINDOWS_CERTIFICATE == '' && env.AZURE_CLIENT_SECRET == ''
         run: echo "::warning::No Windows signing secrets; the MSI and exes are unsigned."
 
-      # The public update configuration (crates/update/README.md) from the repository variable
-      # DESKWERK_UPDATE_CONFIG_JSON. Without it the release never checks for updates; with it, a
-      # test configuration (localhost, `test: true`, no keys, no publishers without `allowUnsigned`)
+      # The public update configuration (crates/update/README.md): the repository variable
+      # DESKWERK_UPDATE_CONFIG_JSON if set, otherwise packaging/windows/update-config.json. A test
+      # configuration (localhost, `test: true`, no keys, no publishers without `allowUnsigned`)
       # fails the release.
       - name: Update configuration
         env:
           UPDATE_CONFIG_JSON: ${{ vars.DESKWERK_UPDATE_CONFIG_JSON }}
         run: |
-          if (-not $env:UPDATE_CONFIG_JSON) { Write-Output '::warning::No DESKWERK_UPDATE_CONFIG_JSON: this release never checks for updates.'; exit 0 }
           $path = Join-Path $env:RUNNER_TEMP 'deskwerk-update.json'
-          [IO.File]::WriteAllText($path, $env:UPDATE_CONFIG_JSON)
+          if ($env:UPDATE_CONFIG_JSON) { [IO.File]::WriteAllText($path, $env:UPDATE_CONFIG_JSON) }
+          else { Copy-Item packaging/windows/update-config.json $path }
           cargo run --locked --quiet -p deskwerk-update --bin deskwerk-update-tool -- check-config $path --release
           if ($LASTEXITCODE -ne 0) { throw 'The update configuration is not fit for a release.' }
           "DESKWERK_UPDATE_CONFIG=$path" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Package
         run: pwsh -NoProfile -File packaging/windows/package.ps1 -Arch x64
+
+      # The update server's files for this release (crates/update/README.md): the MSI under
+      # packages/<version>/ and <channel>/catalog.json offering it, signed with the catalog key from
+      # the secret DESKWERK_UPDATE_KEY (PKCS#8 PEM). Copy the folder onto the server's baseUrl.
+      - name: Update catalog
+        env:
+          UPDATE_KEY: ${{ secrets.DESKWERK_UPDATE_KEY }}
+        run: |
+          if (-not $env:UPDATE_KEY) { Write-Output '::warning::No DESKWERK_UPDATE_KEY: no update catalog for this release.'; exit 0 }
+          $cfg = Get-Content -Raw $env:DESKWERK_UPDATE_CONFIG | ConvertFrom-Json
+          $keyId = @($cfg.keys.PSObject.Properties.Name)[0]
+          $msi = @(Get-ChildItem dist/release -Filter *.msi)
+          if ($msi.Count -ne 1) { throw "Expected one MSI in dist/release, found $($msi.Count)." }
+          if ($msi[0].Name -notmatch '-(\d+\.\d+\.\d+)-windows-x64\.msi$') { throw "No version in $($msi[0].Name)" }
+          $version = $Matches[1]
+          $out = 'dist/update-server'
+          $packages = Join-Path $out "packages/$version"
+          New-Item -ItemType Directory -Force -Path $packages, (Join-Path $out $cfg.channel) | Out-Null
+          Copy-Item $msi[0].FullName $packages
+          $key = Join-Path $env:RUNNER_TEMP 'update-key.pem'
+          [IO.File]::WriteAllText($key, $env:UPDATE_KEY)
+          try {
+            $manifest = Join-Path $env:RUNNER_TEMP 'manifest.json'
+            $releaseId = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            cargo run --locked --quiet -p deskwerk-update --bin deskwerk-update-tool -- manifest --config $env:DESKWERK_UPDATE_CONFIG --release-id $releaseId --version $version --days 365 --package "x64=$($msi[0].FullName)=packages/$version/$($msi[0].Name)" --out $manifest
+            if ($LASTEXITCODE -ne 0) { throw 'manifest failed' }
+            $catalog = Join-Path $out "$($cfg.channel)/catalog.json"
+            cargo run --locked --quiet -p deskwerk-update --bin deskwerk-update-tool -- sign --key $key --key-id $keyId --payload $manifest --out $catalog
+            if ($LASTEXITCODE -ne 0) { throw 'sign failed' }
+          } finally { Remove-Item $key -Force }
+          cargo run --locked --quiet -p deskwerk-update --bin deskwerk-update-tool -- verify --config $env:DESKWERK_UPDATE_CONFIG --catalog $catalog
+          if ($LASTEXITCODE -ne 0) { throw 'The signed catalog does not verify with the configuration.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-server
+          path: dist/update-server
+          if-no-files-found: ignore
+          retention-days: 30
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -319,6 +358,8 @@ jobs:
           ' Cargo.toml)
           tag="v$version"
           cd dist
+          # Folders are not release assets: the update-server artifact goes onto the update server.
+          find . -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
           ls -l
           [ -n "$(ls)" ] || { echo "::error::no artifacts to release"; exit 1; }
           sha256sum -- * > SHA256SUMS.txt

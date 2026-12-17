@@ -1,0 +1,18 @@
+{
+  "productId": "pro.winapps.deskwerk.docs",
+  "appName": "Deskwerk Docs",
+  "exeName": "deskwerk-docs.exe",
+  "baseUrl": "https://docs.winapps.pro/updates/",
+  "channel": "stable",
+  "minWindowsBuild": 17763,
+  "installDirKey": "Software\\DeskwerkDocs",
+  "upgradeCodes": {
+    "x64": "{78337589-0956-416B-B1C6-FA48562A3C8C}"
+  },
+  "keys": {
+    "docs-1": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOCXWbpHGCyPDwIzlZpDldLvnPknT\n4Czj7Zr0b44sX27B8AE0S1xEYhbu0t6rOTzjKZgZc2lCXdo7qlphX8HR+Q==\n-----END PUBLIC KEY-----\n"
+  },
+  "publishers": [],
+  "test": false,
+  "allowUnsigned": true
+}
