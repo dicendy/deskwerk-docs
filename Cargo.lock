@@ -1303,7 +1303,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "arboard",
  "chrono",
@@ -1341,7 +1341,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-cli"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "deskwerk-docs-doc",
  "deskwerk-docs-engine",
@@ -1354,11 +1354,11 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-control-key"
-version = "0.15.9"
+version = "0.15.10"
 
 [[package]]
 name = "deskwerk-docs-doc"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "base64 0.23.1",
  "deskwerk-docs-geom",
@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-docbin"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "cfb",
  "chrono",
@@ -1389,7 +1389,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-docx"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-engine"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "cfb",
  "chrono",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-fonts"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "brotli-decompressor",
  "harfrust 0.13.3",
@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-formats"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -1488,7 +1488,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-geom"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "image",
  "serde",
@@ -1496,7 +1496,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-layout"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "craft-proof",
  "deskwerk-docs-doc",
@@ -1516,7 +1516,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-mcp"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "deskwerk-docs-control-key",
  "deskwerk-docs-doc",
@@ -1528,7 +1528,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-metafile"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "kurbo",
  "thiserror 2.0.21",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-pdf"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "chrono",
  "craft-pdf",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-render"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "deskwerk-docs-doc",
  "deskwerk-docs-fonts",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-ui-egui"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "accesskit_consumer",
  "cfb",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-web"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "craft-web-api",
  "craft-web-host",
@@ -1624,7 +1624,7 @@ dependencies = [
 
 [[package]]
 name = "deskwerk-docs-zotero"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "deskwerk-docs-doc",
  "deskwerk-docs-docx",
@@ -7169,7 +7169,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.15.9"
+version = "0.15.10"
 dependencies = [
  "serde_json",
 ]
